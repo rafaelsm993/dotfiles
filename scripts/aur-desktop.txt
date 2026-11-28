@@ -1,0 +1,4 @@
+# AUR packages (desktop), installed with yay.
+android-studio
+curseforge
+rpcs3-bin

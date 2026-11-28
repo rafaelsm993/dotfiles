@@ -1,6 +1,6 @@
-# Explicit pacman packages for a WSL Arch dev box.
+# Explicit pacman packages shared by every profile (WSL and desktop).
+# Profile additions live in packages-<profile>.txt (wsl, desktop).
 # Regenerate a candidate list with: pacman -Qqe
-# Installed with: sudo pacman -S --needed <list>
 #
 # NOTE: base-devel is a package GROUP, not a package. bootstrap.fish detects
 # groups via `pacman -Sqg` membership (see pkg_installed in scripts/lib.fish).
@@ -14,6 +14,7 @@ fish
 
 # --- core dev tools ---
 git
+github-cli
 neovim
 stow
 mise
@@ -38,10 +39,3 @@ tree-sitter-cli
 # --- clipboard (WSL interop + nvim) ---
 wl-clipboard
 xclip
-
-# --- media / libs pulled in by tooling ---
-ffmpeg
-libxkbcommon
-nss
-at-spi2-core
-cups

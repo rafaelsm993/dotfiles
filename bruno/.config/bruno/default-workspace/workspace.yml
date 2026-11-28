@@ -1,0 +1,12 @@
+opencollection: 1.0.0
+info:
+  name: "My Workspace"
+  type: workspace
+
+collections:
+  - name: "Intelipost"
+    path: "/mnt/FILES/Projects/tramontina-sf-intelipost/bruno/Intelipost"
+
+specs:
+
+docs: ''

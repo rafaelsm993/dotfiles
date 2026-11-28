@@ -143,7 +143,7 @@ cd ~/Code/dotfiles
 ```
 
 Read the output. Every line starting with `would run:` is an action that will be
-taken. Expect roughly 29 packages to be reported as missing on a fresh box.
+taken. Expect roughly 30 packages to be reported as missing on a fresh box.
 
 ---
 
@@ -161,16 +161,17 @@ Phases, in order:
 
 | # | Phase | What happens |
 |---|---|---|
-| 1 | `packages` | installs ~29 pacman packages |
+| 1 | `packages` | installs ~30 pacman packages |
 | 2 | `wslconf` | writes `/etc/wsl.conf` (rendered for *your* username) |
 | 3 | `stow` | symlinks fish, nvim, fastfetch, mise, herdr configs |
-| 4 | `mise` | installs Java (temurin-21) and Node 24 |
-| 5 | `npm` | installs Salesforce CLI, prettier, prettier-plugin-apex |
-| 6 | `omp` | installs oh-my-posh |
-| 7 | `herdr` | installs herdr, agent integrations, herdr agent skill |
-| 8 | `shell` | sets fish as your login shell |
-| 9 | `git` | applies global git config |
-| 10 | `verify` | checks everything landed |
+| 4 | `mise` | installs Java (temurin-21), the latest Node, and the sf / claude / copilot CLIs |
+| 5 | `npm` | installs prettier, prettier-plugin-apex |
+| 6 | `sfplugins` | installs the Salesforce CLI plugins |
+| 7 | `omp` | installs oh-my-posh |
+| 8 | `herdr` | installs herdr, agent integrations, herdr agent skill |
+| 9 | `shell` | sets fish as your login shell |
+| 10 | `git` | applies global git config |
+| 11 | `verify` | checks everything landed |
 
 Then set up WezTerm on Windows: see "WezTerm + Herdr on Windows/WSL" in the README.
 

@@ -1,0 +1,2 @@
+# desktop-file|mime types (space separated), applied with xdg-mime.
+vivaldi-stable.desktop|x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml

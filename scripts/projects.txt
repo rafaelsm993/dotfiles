@@ -1,0 +1,12 @@
+# Cloned by the opt-in "projects" phase into /mnt/FILES/Projects when the FILES
+# drive is mounted, else ~/Projects (needs: gh auth login).
+# dir|github owner/repo|mise tools for mise.local.toml (tool=version, space separated)|prepare command|worktrees (dir=branch, space separated, next to the clone)
+dotfiles|rafaelsm993/dotfiles||
+obisidian-journal|rafaelsm993/obisidian-journal||
+tauri-app|rafaelsm993/tauri-project|java=temurin-17|npm ci && npx playwright install chromium
+# tramontina-sf: no prep - its .gitignore is "/*", so package.json, the lock
+# file and jest.config.js are not in git and a fresh clone has nothing to install.
+# The Bruno "Intelipost" collection lives only on branch Intelipost-API, so it
+# gets its own worktree; bruno/.config/bruno/default-workspace/workspace.yml points at it.
+tramontina-sf|rafaelsm993/tramontina-sf|node=22||tramontina-sf-intelipost=Intelipost-API
+tramontina-cgapp|rafaelsm993/tramontina-cgapp|node=22|

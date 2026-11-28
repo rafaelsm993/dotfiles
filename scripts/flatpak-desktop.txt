@@ -1,0 +1,8 @@
+# Flatpak apps from flathub. Installed into the "apps-drive" installation
+# (/mnt/FILES/Apps/flatpak) when the FILES drive is mounted, else per user.
+org.blender.Blender
+com.bitwarden.desktop
+com.discordapp.Discord
+com.obsproject.Studio
+md.obsidian.Obsidian
+com.spotify.Client

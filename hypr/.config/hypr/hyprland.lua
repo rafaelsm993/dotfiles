@@ -485,8 +485,10 @@ hl.window_rule({
 -- Apply Noctalia v5's generated Hyprland Lua theme when it exists.
 -- Noctalia writes this file from its hyprland app-theme template; keep the
 -- fallback colors below so Hyprland still starts before the first theme apply.
+-- Keep the literal require("noctalia"): Noctalia's template apply.sh greps for
+-- it and appends an unguarded copy (which breaks a fresh install) if missing.
 do
-    local ok, noctalia = pcall(require, "noctalia")
+    local ok, noctalia = pcall(function() return require("noctalia") end)
     if ok and type(noctalia) == "table" and type(noctalia.apply_theme) == "function" then
         noctalia.apply_theme()
     end
@@ -497,6 +499,3 @@ hl.config({ general = { col = {
     active_border   = { colors = { "rgba(67ace4ee)", "rgba(5c61d6ee)" }, angle = 45 },
     inactive_border = "rgba(0d2030aa)",
 }}})
-
--- For Noctalia Color templates
-require("noctalia").apply_theme()

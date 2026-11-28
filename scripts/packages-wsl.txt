@@ -1,0 +1,8 @@
+# WSL-only additions to packages.txt.
+
+# --- media / libs pulled in by tooling ---
+ffmpeg
+libxkbcommon
+nss
+at-spi2-core
+cups

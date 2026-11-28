@@ -1,0 +1,5 @@
+# Salesforce CLI plugins. All are added to ~/.config/sf/unsignedPluginAllowList.json
+# so unsigned ones (the CG Cloud modeler) install without a prompt.
+@salesforce/plugin-lightning-dev
+@salesforce/lwc-dev-mobile
+@ind-rcg/modeler-sfdx-cli-plugin

@@ -2,13 +2,14 @@
 
 Personal dotfiles for Arch Linux (CachyOS desktop + Arch on WSL2), managed with GNU Stow.
 
-Configs: Neovim (kickstart-based), Fish, WezTerm, Herdr, FastFetch, Hyprland, Noctalia, mise.
+Configs: Neovim (kickstart-based), Fish, WezTerm, Herdr, FastFetch, Hyprland, Noctalia, uwsm, GTK/Qt theme,
+Flameshot, MangoHud, mise, wallpapers.
 
 Machines:
 
 | Machine | Repo path | Stowed packages |
 |---|---|---|
-| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fastfetch fish wezterm nvim noctalia hypr herdr` |
+| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno` |
 | Windows + Arch WSL2 | `~/Code/dotfiles` (inside WSL) | `fish nvim fastfetch mise herdr` (WezTerm config is copied to Windows, see below) |
 
 ---
@@ -29,29 +30,72 @@ the terminal and tmux-style setup.
 
 ---
 
+## Quick start on a fresh CachyOS desktop
+
+Install the CachyOS **Hyprland** edition first. Then, with the FILES drive (it survives reinstalls and
+already holds this repo):
+
+```sh
+sudo mkdir -p /mnt/FILES && sudo mount LABEL=FILES /mnt/FILES
+cd /mnt/FILES/Projects/dotfiles
+```
+
+Without it:
+
+```sh
+git clone https://github.com/rafaelsm993/dotfiles.git ~/Projects/dotfiles
+cd ~/Projects/dotfiles
+```
+
+Then:
+
+```sh
+./bootstrap.sh --dry-run     # preview - changes nothing
+./bootstrap.sh               # do it (profile auto-detected: desktop)
+gh auth login && gh auth setup-git
+./bootstrap.fish --only projects --with hermes
+```
+
+Full walkthrough: **[docs/FRESH-INSTALL-DESKTOP.md](docs/FRESH-INSTALL-DESKTOP.md)**
+
+---
+
 ## Bootstrap
 
 `bootstrap.sh` is a tiny POSIX shim that installs fish (a fresh Arch box doesn't
-have it), then hands off to `bootstrap.fish`, which does the real work in ten
-idempotent phases.
+have it), then hands off to `bootstrap.fish`, which does the real work in
+idempotent phases. The **profile** (`wsl` or `desktop`) is auto-detected from the
+kernel and picks the phases, package lists and stow packages.
 
-| Phase | Action |
-|---|---|
-| `packages` | `pacman -S --needed` from `scripts/packages.txt` |
-| `wslconf` | installs `/etc/wsl.conf` (automount `metadata` — required by the Salesforce CLI) |
-| `stow` | symlinks `fish`, `nvim`, `fastfetch`, `mise`, `herdr` (`--no-folding`) |
-| `mise` | installs the java + node runtimes |
-| `npm` | installs globals from `scripts/npm-globals.txt` |
-| `omp` | installs oh-my-posh into `~/.local/bin` |
-| `herdr` | installs herdr into `~/.local/bin`, agent integrations (claude/copilot/codex if present), the herdr agent skill |
-| `shell` | sets fish as the login shell |
-| `git` | applies global git config |
-| `verify` | asserts the resulting environment is sane (incl. `herdr config check`) |
+| Phase | Profile | Action |
+|---|---|---|
+| `packages` | both | `pacman -S --needed` from `scripts/packages.txt` + `packages-<profile>.txt` |
+| `wslconf` | wsl | installs `/etc/wsl.conf` (automount `metadata` — required by the Salesforce CLI) |
+| `aur` | desktop | `yay -S --needed` from `scripts/aur-desktop.txt` |
+| `appsdrive` | desktop | mounts the FILES drive (`scripts/apps-drive.conf`), creates `Apps/`, declares the `apps-drive` Flatpak installation |
+| `flatpak` | desktop | Flatpaks from `scripts/flatpak-desktop.txt`, onto the apps drive (per user without it) |
+| `appimage` | desktop | newest release AppImages from `scripts/appimages-desktop.txt` + a `.desktop` entry |
+| `stow` | both | symlinks the profile's packages (`--no-folding`), backing up real files in the way |
+| `mise` | both | installs java, node and the npm-backend CLIs (sf, claude, copilot) |
+| `npm` | both | installs globals from `scripts/npm-globals.txt` |
+| `sfplugins` | both | Salesforce CLI plugins from `scripts/sf-plugins.txt` (allowlisted) |
+| `omp` | both | installs oh-my-posh into `~/.local/bin` |
+| `herdr` | both | installs herdr into `~/.local/bin`, agent integrations (claude/copilot/codex if present), the herdr agent skill |
+| `rust` | desktop | `rustup default stable` |
+| `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), re-registers VMs exported to `/mnt/FILES/VMs/*.xml` |
+| `desktop` | desktop | gsettings theme/cursor, X11 cursor fallback, WezTerm as KDE terminal, default apps (`scripts/mimeapps-desktop.txt`) |
+| `shell` | both | sets fish as the login shell |
+| `git` | both | applies global git config |
+| `projects` | desktop, opt-in | clones `scripts/projects.txt` into `/mnt/FILES/Projects` (or `~/Projects`), pins per-project mise tools, runs the prep command once |
+| `hermes` | desktop, opt-in | installs Hermes Agent and restores the newest `hermes-backup-*.zip` from `/mnt/FILES/Backups/hermes` |
+| `verify` | both | asserts the resulting environment is sane (incl. `herdr config check`) |
 
 ### Options
 
 ```sh
 ./bootstrap.fish --dry-run          # print actions, change nothing
+./bootstrap.fish --profile desktop  # override the auto-detected profile (wsl|desktop)
+./bootstrap.fish --with projects    # also run an opt-in phase (projects, hermes)
 ./bootstrap.fish --only stow        # run a single phase (repeatable)
 ./bootstrap.fish --skip packages    # skip a phase (repeatable)
 ./bootstrap.fish --force            # redo steps normally skipped when present
@@ -65,8 +109,8 @@ Every phase is **idempotent** — running it twice is safe and mostly a no-op.
 - **`--dry-run` first.** Nothing is executed; each action is printed instead.
 - **`/etc/wsl.conf` is never blind-overwritten.** If it exists and differs, the
   script prints a diff and leaves it alone unless you pass `--force`.
-- **Stow conflicts are backed up, not clobbered.** A pre-existing real
-  `~/.config/<pkg>` is moved to `<pkg>.pre-stow.<timestamp>` before linking.
+- **Stow conflicts are backed up, not clobbered.** Every real file stow reports
+  in the way is moved to `<file>.pre-stow.<timestamp>` before linking.
 - **No hardcoded username.** `/etc/wsl.conf` is rendered from
   `scripts/wsl.conf.template` using `whoami` at run time.
 
@@ -89,7 +133,15 @@ Edit these rather than the script:
 
 | File | Purpose |
 |---|---|
-| `scripts/packages.txt` | pacman packages (`#` comments allowed) |
+| `scripts/packages.txt` | pacman packages shared by both profiles (`#` comments allowed) |
+| `scripts/packages-wsl.txt`, `scripts/packages-desktop.txt` | per-profile pacman additions |
+| `scripts/aur-desktop.txt` | AUR packages (yay) |
+| `scripts/flatpak-desktop.txt` | Flatpak app IDs (flathub) |
+| `scripts/appimages-desktop.txt` | `name\|owner/repo\|asset suffix\|menu categories` (RecompLauncher, Bruno) |
+| `scripts/apps-drive.conf` | `device\|mount point\|fstype\|options\|apps subdir` of the FILES drive |
+| `scripts/mimeapps-desktop.txt` | `desktop-file\|mime types` defaults |
+| `scripts/sf-plugins.txt` | Salesforce CLI plugins |
+| `scripts/projects.txt` | `dir\|owner/repo\|mise tools\|prep command\|worktrees` for the projects phase |
 | `scripts/npm-globals.txt` | global npm packages |
 | `scripts/wsl.conf.template` | `/etc/wsl.conf`, `__USER__` is substituted |
 | `scripts/lib.fish` | shared logging / dry-run / package helpers |
@@ -97,7 +149,47 @@ Edit these rather than the script:
 Check for drift between the declared list and what's actually installed:
 
 ```sh
-diff (fish -c 'source scripts/lib.fish; read_list scripts/packages.txt' | sort | psub) (pacman -Qqe | sort | psub)
+diff (fish -c 'source scripts/lib.fish; profile_list scripts packages desktop' | sort | psub) (pacman -Qqe | sort | psub)
+```
+
+### Tests
+
+```sh
+fish tests/run.fish            # expect: # pass 16, fail 0 (dry runs only, no sudo)
+```
+
+The bootstrap itself is tested on a libvirt VM (`cachyos`) with save states:
+
+```sh
+sudo fish tests/vm-snap.fish list
+sudo fish tests/vm-snap.fish save NAME      # shuts the VM down, snapshots every disk + NVRAM + XML
+sudo fish tests/vm-snap.fish revert NAME    # VM stays off afterwards
+sudo fish tests/vm-snap.fish delete NAME
+sudo fish tests/vm-snap.fish export        # XML + NVRAM to /mnt/FILES/VMs, so a reinstall re-registers the VM
+```
+
+---
+
+## Apps drive (/mnt/FILES)
+
+Big desktop apps live on the FILES drive (btrfs, label `FILES`), not the OS partition:
+
+- **Flatpaks** go into a system installation called `apps-drive` at `/mnt/FILES/Apps/flatpak`, declared in
+  `/etc/flatpak/installations.d/apps-drive.conf`. The login scripts add it to `XDG_DATA_DIRS`, so its apps
+  show up in the launcher whenever the drive is mounted. App data stays in `~/.var/app`.
+- **AppImages** go to `/mnt/FILES/Apps/AppImages`; their `.desktop` files use `TryExec`, so the entries
+  hide while the drive is unplugged.
+- A fresh install gets a `LABEL=FILES` fstab line with `nofail`, so booting without the drive still works.
+  Without any `FILES` partition, Flatpaks install per user and AppImages into the home folder.
+- pacman packages (e.g. Vivaldi) always stay on the OS partition.
+- **The desktop itself needs the drive.** This repo lives at `/mnt/FILES/Projects/dotfiles`, and every
+  stowed config (Hyprland, fish, Noctalia, WezTerm, ...) is a symlink into it. Without the drive the
+  system boots (`nofail`) and SSH/TTY logins work, but Hyprland finds no config and crashes back to the
+  login screen. Fix: mount or reattach the drive. Chosen on purpose: one copy of the repo, on the disk
+  that survives reinstalls.
+
+```sh
+flatpak list --installation=apps-drive --app
 ```
 
 ---
@@ -134,14 +226,17 @@ CachyOS desktop:
 
 ```sh
 cd /mnt/FILES/Projects/dotfiles
-stow -n -v fastfetch fish wezterm nvim noctalia hypr herdr
-stow -v fastfetch fish wezterm nvim noctalia hypr herdr
+stow -n -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno
+stow -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno
 ```
 
 Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`.
 
 **Not** stowed in WSL — `wezterm` (runs on the Windows host, its config is copied),
-`hypr` and `noctalia` (Wayland/GUI, no compositor in WSL).
+`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno` (desktop only).
+
+Noctalia writes its settings (`~/.local/state/noctalia/settings.toml`, `state.toml`) through the stow
+symlinks, so every change made in its settings panel shows up in `git status` here.
 
 ---
 

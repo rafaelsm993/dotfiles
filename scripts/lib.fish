@@ -3,6 +3,7 @@
 
 set -g DOTFILES_DRY_RUN 0
 set -g DOTFILES_FORCE 0
+set -q DOTFILES_RETRY_DELAY; or set -g DOTFILES_RETRY_DELAY 5
 
 function log_info;  set_color cyan;   echo -n "==> ";  set_color normal; echo $argv; end
 function log_ok;    set_color green;  echo -n "  ok "; set_color normal; echo $argv; end
@@ -57,4 +58,75 @@ function pkg_installed --argument-names pkg
         end
     end
     return 0
+end
+
+# "wsl" when the kernel reports Microsoft, "desktop" otherwise.
+# $argv[1] replaces /proc/version (tests pass a fixture file).
+function detect_profile
+    set -l version_file /proc/version
+    set -q argv[1]; and set version_file $argv[1]
+    if grep -qi microsoft $version_file 2>/dev/null
+        echo wsl
+    else
+        echo desktop
+    end
+end
+
+# Entries of <dir>/<base>.txt (shared) followed by <dir>/<base>-<profile>.txt.
+# Either file may be absent.
+function profile_list --argument-names dir base profile
+    read_list $dir/$base.txt
+    read_list $dir/$base-$profile.txt
+    return 0
+end
+
+# Paths (relative to $target) that would block `stow $pkg`: real files or
+# foreign symlinks. Parsed from stow's dry-run conflict report.
+function stow_conflicts --argument-names dir target pkg
+    set -l out (stow -n --no-folding --target=$target --dir=$dir $pkg 2>&1)
+    string match -rg 'over existing (?:non-directory |directory )?target (\S+)' -- $out
+    string match -rg 'existing target is not owned by stow: (\S+)' -- $out
+    return 0
+end
+
+# mise.local.toml body from "tool=version" words, e.g. node=22 java=temurin-17.
+function mise_local_toml
+    echo '[tools]'
+    for pair in $argv
+        set -l kv (string split -m1 '=' -- $pair)
+        echo "$kv[1] = \"$kv[2]\""
+    end
+end
+
+# stdin: GitHub "list releases" JSON (newest first). Prints the download URL
+# of the first asset whose name ends with $suffix. Prereleases count, because
+# RecompLauncher publishes nothing else.
+function pick_asset --argument-names suffix
+    jq -r --arg s $suffix '[.[].assets[] | select(.name | endswith($s)) | .browser_download_url][0] // empty'
+end
+
+# fstab line for the apps drive. nofail + a short timeout: boot must not hang
+# when the drive is missing.
+function apps_drive_fstab_line --argument-names spec mnt fstype opts
+    echo "$spec $mnt $fstype $opts,nofail,x-systemd.device-timeout=5 0 0"
+end
+
+
+# Run a command up to N times with a short growing pause: for network steps
+# (clones, npm ci) on a flaky connection. Returns the last exit status.
+function retry --argument-names n
+    set -l cmd $argv[2..]
+    for i in (seq $n)
+        $cmd; and return 0
+        set -l st $status
+        test $i -lt $n; or return $st
+        set -l wait (math $i \* $DOTFILES_RETRY_DELAY)
+        log_warn "attempt $i/$n failed: $cmd - retrying in "$wait"s"
+        sleep $wait
+    end
+end
+
+# Text of the first <tag>...</tag> in a libvirt domain XML file.
+function domain_xml_field --argument-names file tag
+    string match -r -g "<$tag"'[^>]*>([^<]+)</'"$tag>" <$file | head -1
 end

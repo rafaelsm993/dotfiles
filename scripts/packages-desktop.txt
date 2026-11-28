@@ -1,0 +1,70 @@
+# Desktop (CachyOS Hyprland/Noctalia) additions to packages.txt.
+
+# --- desktop shell (CachyOS Hyprland edition) ---
+cachyos-hypr-noctalia
+hyprland
+noctalia
+uwsm
+xdg-desktop-portal-hyprland
+dolphin
+gnome-keyring
+xdg-user-dirs
+
+# --- terminal (WezTerm is the standard; kitty only stays as a hard dependency) ---
+wezterm
+
+# --- fonts ---
+ttf-jetbrains-mono
+ttf-meslo-nerd
+ttf-fantasque-nerd
+noto-fonts
+noto-fonts-cjk
+noto-fonts-emoji
+
+# --- theme ---
+adw-gtk-theme
+qt6ct
+breeze-icons
+bibata-cursor-theme
+kconfig
+
+# --- tools bound in hyprland.lua ---
+flameshot
+brightnessctl
+playerctl
+pavucontrol
+wireplumber
+
+# --- gaming overlay ---
+mangohud
+lib32-mangohud
+
+# --- AUR helper (aur phase) ---
+yay
+
+# --- dev: containers, diff, shell helpers ---
+docker
+docker-compose
+meld
+zoxide
+btop
+
+# --- dev: Rust + Tauri (tauri-app docs/BUILD_AND_RUN.md) ---
+rustup
+webkit2gtk-4.1
+libsoup3
+openssl
+librsvg
+flatpak
+flatpak-builder
+
+# --- virtualization (virt-manager, qemu:///system) ---
+qemu-full
+libvirt
+virt-manager
+dnsmasq
+edk2-ovmf
+
+# --- apps (the rest are Flatpaks on the apps drive, see flatpak-desktop.txt) ---
+vivaldi
+vivaldi-ffmpeg-codecs

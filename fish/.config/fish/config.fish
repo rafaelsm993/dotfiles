@@ -1,3 +1,14 @@
+# Vi mode. Must be set BEFORE the CachyOS config below: it reads this variable to
+# put its !!/!$ binds in insert mode; otherwise it binds `$` in normal mode and
+# breaks vi's end-of-line motion.
+set -g fish_key_bindings fish_vi_key_bindings
+# Emacs keys from the old default mode that vi insert mode drops. Insert mode only,
+# because normal mode uses ctrl-a for "increment number" and ctrl-r for redo.
+bind -M insert ctrl-r history-pager
+bind -M insert ctrl-f accept-autosuggestion
+bind -M insert ctrl-a beginning-of-line
+bind -M insert ctrl-e end-of-line
+
 # CachyOS-specific config (skip on other distros)
 if test -f /usr/share/cachyos-fish-config/cachyos-config.fish
     source /usr/share/cachyos-fish-config/cachyos-config.fish

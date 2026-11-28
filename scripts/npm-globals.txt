@@ -1,5 +1,6 @@
-# Global npm packages, installed into the mise-managed node prefix.
+# Global npm packages, installed into the mise-managed default node.
 # npm and corepack ship with node itself - do not list them here.
-@salesforce/cli
+# CLIs that must work under every node version (sf, claude, copilot) are mise
+# npm-backend tools in mise/.config/mise/config.toml instead.
 prettier
 prettier-plugin-apex

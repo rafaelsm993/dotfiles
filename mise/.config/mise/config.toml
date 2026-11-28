@@ -1,3 +1,10 @@
 [tools]
 java = "temurin-21"
-node = "24"
+node = "latest"
+# npm-backend tools: one install, on PATH under every node version
+# (tramontina-sf / tramontina-cgapp pin node 22 via mise.local.toml).
+"npm:@salesforce/cli" = "latest"
+# Claude Code: release binary via the mise registry. The npm: package needs
+# its postinstall script, which mise's aube installer skips by default.
+claude = "latest"
+"npm:@github/copilot" = "latest"
