@@ -547,6 +547,18 @@ function phase_verify
     end
 end
 
+# One `sf plugins install`. Plugins with native modules (the modeler) build
+# them with node-gyp, which downloads node headers into ~/.cache/node-gyp. A cut
+# download leaves a version dir without common.gypi that node-gyp never
+# refetches, so drop incomplete dirs before the next try.
+function sf_plugin_install --argument-names plugin
+    sf plugins install $plugin; and return 0
+    for d in (path filter -d $HOME/.cache/node-gyp/*)
+        test -f $d/include/node/common.gypi; or rm -rf $d
+    end
+    return 1
+end
+
 function phase_sfplugins
     log_info "Phase: Salesforce CLI plugins"
 
@@ -569,13 +581,16 @@ function phase_sfplugins
     end
 
     set -l installed (sf plugins --json 2>/dev/null | jq -r '.[].name')
+    set -l failures 0
     for p in $wanted
         if contains $p $installed
             log_skip "$p already installed"
-        else
-            run sf plugins install $p
+        else if not run retry 3 sf_plugin_install $p
+            log_error "sf plugin $p failed to install"
+            set failures (math $failures + 1)
         end
     end
+    test $failures -eq 0
 end
 
 function phase_aur
@@ -788,6 +803,7 @@ function phase_services
         end
         run sudo virsh -c qemu:///system define $xml
     end
+    return 0
 end
 
 function phase_desktop
