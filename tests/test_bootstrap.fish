@@ -45,3 +45,8 @@ function test_projects_adds_worktrees
     set -l out (_boot --dry-run --profile desktop --only projects)
     assert_contains 'worktree add' $out
 end
+
+function test_with_runs_alongside_only
+    set -l out (_boot --dry-run --profile desktop --only verify --with hermes)
+    assert_contains 'Phase: Hermes Agent' $out
+end

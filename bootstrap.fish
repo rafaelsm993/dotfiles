@@ -123,7 +123,8 @@ function should_run --argument-names phase
         return 1
     end
     if test (count $ONLY_PHASES) -gt 0
-        contains $phase $ONLY_PHASES
+        # --with adds to an --only list: "--only projects --with hermes" runs both.
+        contains $phase $ONLY_PHASES $WITH_PHASES
         return $status
     end
     return 0

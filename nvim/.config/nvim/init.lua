@@ -1067,3 +1067,8 @@ require('lazy').setup({
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
+
+-- Noctalia's neovim template appends this when the exact pcall line is
+-- missing; keeping it here stops that edit on every new machine.
+local ok, matugen = pcall(require, 'matugen')
+if ok then matugen.setup() end
