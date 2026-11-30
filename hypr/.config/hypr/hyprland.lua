@@ -261,13 +261,19 @@ hl.device({
 })
 
 -- AULA F75 HE: US ANSI keycaps, so US altgr-intl instead of the global ABNT2 "br"
--- (AltGr+, = ç, AltGr+' then e = é). Names from `hyprctl devices`; wired/Bluetooth
--- modes expose different names, add them here when seen.
+-- (AltGr+, = ç, AltGr+' then e = é). Names from `hyprctl devices`; Bluetooth
+-- mode exposes different names, add them here when seen.
 for _, name in ipairs({
+    -- 2.4 GHz dongle
     "aula-f75-he-dongle",
     "aula-f75-he-dongle-keyboard",
     "aula-f75-he-dongle-consumer-control",
     "aula-f75-he-dongle-system-control",
+    -- USB-C cable
+    "keyboard-aula-f75-he",
+    "keyboard-aula-f75-he-keyboard",
+    "keyboard-aula-f75-he-consumer-control",
+    "keyboard-aula-f75-he-system-control",
 }) do
     hl.device({
         name       = name,
