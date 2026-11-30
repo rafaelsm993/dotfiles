@@ -260,6 +260,22 @@ hl.device({
     sensitivity = -0.5,
 })
 
+-- AULA F75 HE: US ANSI keycaps, so US altgr-intl instead of the global ABNT2 "br"
+-- (AltGr+, = ç, AltGr+' then e = é). Names from `hyprctl devices`; wired/Bluetooth
+-- modes expose different names, add them here when seen.
+for _, name in ipairs({
+    "aula-f75-he-dongle",
+    "aula-f75-he-dongle-keyboard",
+    "aula-f75-he-dongle-consumer-control",
+    "aula-f75-he-dongle-system-control",
+}) do
+    hl.device({
+        name       = name,
+        kb_layout  = "us",
+        kb_variant = "altgr-intl",
+    })
+end
+
 
 ---------------------
 ---- KEYBINDINGS ----
