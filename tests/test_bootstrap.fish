@@ -50,3 +50,8 @@ function test_with_runs_alongside_only
     set -l out (_boot --dry-run --profile desktop --only verify --with hermes)
     assert_contains 'Phase: Hermes Agent' $out
 end
+
+function test_hermes_import_targets_root_profile
+    set -l out (_boot --dry-run --force --profile desktop --only hermes)
+    assert_contains 'hermes -p default import --force' $out
+end

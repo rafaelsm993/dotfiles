@@ -460,7 +460,10 @@ function phase_hermes
         log_warn "existing Hermes data ($dbs[1]) - not importing over it; use --force to overwrite"
         return 0
     end
-    if run hermes import --force $zip
+    # -p default: once a restore wrote ~/.hermes/active_profile, plain `hermes`
+    # re-homes into that profile even with HERMES_HOME at the root, and a
+    # second import would nest the backup inside it.
+    if run hermes -p default import --force $zip
         test $DOTFILES_DRY_RUN -eq 1; or echo $zip >$HOME/.hermes/.restored-from
         log_ok "Hermes restored from $zip"
     else
