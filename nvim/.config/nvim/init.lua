@@ -697,6 +697,7 @@ require('lazy').setup({
         -- But for many setups, the LSP (`ts_ls`) will work just fine
         -- ts_ls = {},
         ts_ls = {}, -- JavaScript / TypeScript — powers gd, hover, references for LWC and JS files
+        svelte = {}, -- .svelte files: completion, hover, diagnostics for <script> (TS/JS), markup and <style>
 
         stylua = {}, -- Used to format Lua code
 
@@ -966,7 +967,7 @@ require('lazy').setup({
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter-intro`
     config = function()
       -- ensure basic parser are installed
-      local parsers = { 'apex', 'bash', 'c', 'diff', 'html', 'jsdoc', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' }
+      local parsers = { 'apex', 'bash', 'c', 'css', 'diff', 'html', 'javascript', 'jsdoc', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'svelte', 'typescript', 'vim', 'vimdoc' }
       require('nvim-treesitter').install(parsers)
 
       ---@param buf integer
