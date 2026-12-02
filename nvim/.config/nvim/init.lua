@@ -1070,5 +1070,6 @@ require('lazy').setup({
 
 -- Noctalia's neovim template appends this when the exact pcall line is
 -- missing; keeping it here stops that edit on every new machine.
+-- pcall(setup) too: matugen.lua needs base16-nvim, which may not be installed yet.
 local ok, matugen = pcall(require, 'matugen')
-if ok then matugen.setup() end
+if ok then pcall(matugen.setup) end
