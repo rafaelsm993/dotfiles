@@ -693,9 +693,13 @@ function phase_appimage
         set -l categories Game
         set -q f[4]; and test -n "$f[4]"; and set categories $f[4]
 
-        # Release assets are often lowercase (bruno_4.4.0_...), the name isn't.
+        # Saved as <Name>.AppImage, without the version: in-app updaters
+        # (electron-updater: Bruno) then replace the file in place instead of
+        # writing bruno_<new>.AppImage and deleting the one the menu points at.
+        # The globs still match files from before this naming.
         set -l lname (string lower $name)
-        set -l present $bin/$name*$suffix $bin/$lname*$suffix
+        set -l file $bin/$name.AppImage
+        set -l present (path filter -f $file $bin/$name*$suffix $bin/$lname*$suffix)
         if set -q present[1]
             log_skip "$name already present: "(path basename $present)[-1]
             continue
@@ -711,7 +715,6 @@ function phase_appimage
             set failures (math $failures + 1)
             continue
         end
-        set -l file $bin/(basename $url)
         mkdir -p $bin $dest
         curl -fL -o $file $url; and chmod +x $file
         # TryExec: the menu hides the entry while the drive is unplugged.

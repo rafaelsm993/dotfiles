@@ -41,9 +41,20 @@ function test_hermes_phase_is_opt_in
     assert_contains "phase 'hermes' (opt-in: add --with hermes)" $out
 end
 
-function test_projects_adds_worktrees
+function test_projects_restores_bruno_from_the_dedicated_repo
     set -l out (_boot --dry-run --profile desktop --only projects)
-    assert_contains 'worktree add' $out
+    if not string match -q -- '*gh repo clone rafaelsm993/apis-collection */Projects/apis-collection' $out
+        assert_contains 'apis-collection already cloned' $out; or return 1
+    end
+    if string match -q -- '*tramontina-sf-intelipost*' $out
+        echo '    projects still provisions the old Intelipost worktree'
+        return 1
+    end
+
+    set -l workspace $REPO_ROOT/bruno/.config/bruno/default-workspace/workspace.yml
+    grep -Fxq '    path: "/mnt/FILES/Projects/apis-collection/Intelipost"' $workspace; or return 1
+    grep -Fxq '    path: "/mnt/FILES/Projects/apis-collection/MarketingCloud-CurvaABC"' $workspace; or return 1
+    assert_eq 2 (grep -c '^    path: ' $workspace)
 end
 
 function test_with_runs_alongside_only

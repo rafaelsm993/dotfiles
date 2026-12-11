@@ -5,7 +5,9 @@ info:
 
 collections:
   - name: "Intelipost"
-    path: "/mnt/FILES/Projects/tramontina-sf-intelipost/bruno/Intelipost"
+    path: "/mnt/FILES/Projects/apis-collection/Intelipost"
+  - name: "Marketing Cloud - Curva ABC"
+    path: "/mnt/FILES/Projects/apis-collection/MarketingCloud-CurvaABC"
 
 specs:
 

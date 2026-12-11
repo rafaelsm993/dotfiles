@@ -138,9 +138,12 @@ sf org list                           # confirm 'Connected'
 
 Wallpapers are already in `~/Pictures/Wallpapers` (stow package `wallpapers`).
 
-**Bruno:** the AppImage is on the drive and its workspace (stow package `bruno`) opens the Intelipost
-collection from the `tramontina-sf-intelipost` worktree (branch `Intelipost-API`) that the projects step creates.
-Collection secrets (`.env`) are not in git: re-enter them.
+**Bruno:** the AppImage is on the drive. After GitHub login, the opt-in `projects` phase clones the
+private `rafaelsm993/apis-collection` repo into `/mnt/FILES/Projects/apis-collection`. The stowed
+workspace opens both **Intelipost** and **Marketing Cloud - Curva ABC** from that checkout. Run the
+projects step before first launching Bruno. If the FILES drive is not mounted and projects were
+cloned under `~/Projects` instead, open the two collection folders from that checkout in Bruno.
+Re-enter secrets from your vault; see the collection repo's README. Existing worktrees are left alone.
 
 **VMs:** if the old install ran `sudo fish tests/vm-snap.fish export`, the `services` phase re-registers the
 VM from `/mnt/FILES/VMs/<name>.xml` (disks and snapshots are already on the drive). Start it in virt-manager.

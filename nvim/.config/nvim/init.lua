@@ -164,6 +164,12 @@ vim.o.splitbelow = true
 vim.o.list = true
 vim.opt.listchars = { tab = '» ', trail = '·', nbsp = '␣' }
 
+-- Tabs display 4 columns wide, like VS Code (Neovim's default is 8). Files that
+-- indent with tabs (e.g. Prettier's useTabs in SvelteKit) no longer look huge.
+-- guess-indent still picks tabs vs spaces per file.
+vim.o.tabstop = 4
+vim.o.shiftwidth = 4
+
 -- Preview substitutions live, as you type!
 vim.o.inccommand = 'split'
 
@@ -671,6 +677,38 @@ require('lazy').setup({
             })
           end
 
+          -- TS/JS/Svelte: resting the cursor on a symbol shows its type in a small
+          -- float (`K` on demand, automatic here). The border turns warning-coloured
+          -- when the type is `any` or `unknown`, so untyped values stand out.
+          local type_hover_ft = { svelte = true, typescript = true, typescriptreact = true, javascript = true, javascriptreact = true }
+          if client and client:supports_method('textDocument/hover', event.buf) and type_hover_ft[vim.bo[event.buf].filetype] then
+            vim.api.nvim_create_autocmd('CursorHold', {
+              buffer = event.buf,
+              group = vim.api.nvim_create_augroup('type-hover-' .. event.buf, { clear = true }),
+              callback = function()
+                if vim.fn.mode() ~= 'n' or not vim.fn.expand('<cword>'):match '^[%a_$][%w_$]*$' then return end
+                local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+                client:request('textDocument/hover', params, function(err, result)
+                  if err or not (result and result.contents) then return end
+                  local lines = vim.lsp.util.convert_input_to_markdown_lines(result.contents)
+                  if #lines == 0 then return end
+                  local text = table.concat(lines, '\n')
+                  local _, win = vim.lsp.util.open_floating_preview(lines, 'markdown', {
+                    border = 'rounded',
+                    focusable = false,
+                    focus_id = 'type-hover',
+                    max_width = 80,
+                    max_height = 12,
+                    close_events = { 'CursorMoved', 'InsertEnter', 'BufLeave' },
+                  })
+                  if text:match '%f[%w]any%f[%W]' or text:match '%f[%w]unknown%f[%W]' then
+                    vim.wo[win].winhighlight = 'FloatBorder:DiagnosticWarn'
+                  end
+                end, event.buf)
+              end,
+            })
+          end
+
           -- The following code creates a keymap to toggle inlay hints in your
           -- code, if the language server you are using supports them
           --
@@ -778,9 +816,10 @@ require('lazy').setup({
         local enabled_filetypes = {
           -- lua = true,
           -- python = true,
+          svelte = true,
         }
         if enabled_filetypes[vim.bo[bufnr].filetype] then
-          return { timeout_ms = 500 }
+          return { timeout_ms = 3000 } -- prettier is a node process: 500ms is too tight on first run
         else
           return nil
         end
@@ -796,6 +835,9 @@ require('lazy').setup({
         --
         -- You can use 'stop_after_first' to run the first available formatter from the list
         -- javascript = { "prettierd", "prettier", stop_after_first = true },
+        -- The project's own prettier (node_modules/.bin) with its config and
+        -- prettier-plugin-svelte; without one, lsp_format falls back to the Svelte LSP.
+        svelte = { 'prettier' },
       },
     },
   },
