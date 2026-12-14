@@ -35,7 +35,7 @@ function set_profile_vars
             set -g STOW_PACKAGES fish nvim fastfetch mise herdr
             set -g PHASES packages wslconf stow mise npm sfplugins omp herdr shell git verify
         case desktop
-            set -g STOW_PACKAGES fish nvim fastfetch mise herdr wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno
+            set -g STOW_PACKAGES fish nvim fastfetch mise herdr wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs
             set -g PHASES packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop shell git projects hermes verify
         case '*'
             return 1
@@ -259,7 +259,7 @@ function phase_stow
         end
     end
 
-    test $PROFILE = wsl; and log_skip "not stowed in WSL: wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno"
+    test $PROFILE = wsl; and log_skip "not stowed in WSL: wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs"
     return 0
 end
 
@@ -741,6 +741,18 @@ end
 
 function phase_services
     log_info "Phase: system services and groups"
+
+    # WebHID access for the two receivers, without a kernel driver or world-writable devices.
+    for rule in 70-aula-f75-he.rules 70-rapoo-vt7.rules
+        set -l src $REPO_ROOT/scripts/udev/$rule
+        set -l dest /etc/udev/rules.d/$rule
+        if test $DOTFILES_DRY_RUN -eq 0; and cmp -s -- $src $dest
+            log_skip "$dest already installed"
+        else
+            run sudo install -Dm0644 -- $src $dest; or return 1
+        end
+    end
+    run sudo udevadm control --reload-rules; or return 1
 
     # libvirt modular daemons (virt-manager on qemu:///system) + log daemon.
     set -l units virtlogd.socket

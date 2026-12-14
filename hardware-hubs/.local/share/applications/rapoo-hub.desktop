@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rapoo Hub
+Comment=Open the official Rapoo mouse configurator
+Exec=/usr/bin/vivaldi https://hub.rapoo.com/
+TryExec=/usr/bin/vivaldi
+Icon=input-mouse
+Terminal=false
+Categories=Settings;HardwareSettings;

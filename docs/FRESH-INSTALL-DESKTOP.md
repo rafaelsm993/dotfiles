@@ -82,7 +82,7 @@ the Flatpak launchers. Then confirm:
 
 ```sh
 ./bootstrap.fish --only verify
-flatpak list --installation=apps-drive --app      # the six apps, if the FILES drive is present
+flatpak list --installation=apps-drive --app      # desktop apps, if the FILES drive is present
 ```
 
 ---
@@ -144,6 +144,13 @@ workspace opens both **Intelipost** and **Marketing Cloud - Curva ABC** from tha
 projects step before first launching Bruno. If the FILES drive is not mounted and projects were
 cloned under `~/Projects` instead, open the two collection folders from that checkout in Bruno.
 Re-enter secrets from your vault; see the collection repo's README. Existing worktrees are left alone.
+
+**Thunderbird ESR:** installed from Flathub with the other desktop Flatpaks. Add your mail accounts in the app.
+
+**AULA Hub and Rapoo Hub:** open either from the app menu to configure your hardware in Vivaldi.
+The `stow` phase adds the launchers, and `services` installs WebHID rules for the AULA F75 HE
+receiver (`0c45:fefe`) and the Rapoo receiver (`24ae:1413`). Replug the receivers if they were
+already connected when the rules were installed. Approve the device in the browser picker.
 
 **VMs:** if the old install ran `sudo fish tests/vm-snap.fish export`, the `services` phase re-registers the
 VM from `/mnt/FILES/VMs/<name>.xml` (disks and snapshots are already on the drive). Start it in virt-manager.

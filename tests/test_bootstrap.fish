@@ -36,6 +36,27 @@ function test_desktop_verify_does_not_require_sf_keychain
     end
 end
 
+function test_desktop_flatpak_includes_thunderbird_esr
+    set -l out (_boot --dry-run --profile desktop --only flatpak)
+    assert_contains 'org.mozilla.thunderbird_esr' $out
+end
+
+function test_desktop_stows_hardware_hub_launchers
+    set -l out (_boot --dry-run --profile desktop --only stow)
+    assert_contains 'stowed hardware-hubs' $out; or return 1
+    set -l apps $REPO_ROOT/hardware-hubs/.local/share/applications
+    grep -Fxq 'Exec=/usr/bin/vivaldi https://hub.aulacn.com/' $apps/aula-hub.desktop; or return 1
+    grep -Fxq 'Exec=/usr/bin/vivaldi https://hub.rapoo.com/' $apps/rapoo-hub.desktop
+end
+
+function test_desktop_services_configures_hardware_hid_access
+    set -l out (_boot --dry-run --profile desktop --only services)
+    for rule in 70-aula-f75-he.rules 70-rapoo-vt7.rules
+        assert_contains /etc/udev/rules.d/$rule $out; or return 1
+    end
+    assert_contains 'sudo udevadm control --reload-rules' $out
+end
+
 function test_hermes_phase_is_opt_in
     set -l out (_boot --dry-run --profile desktop --only verify)
     assert_contains "phase 'hermes' (opt-in: add --with hermes)" $out

@@ -9,7 +9,7 @@ Machines:
 
 | Machine | Repo path | Stowed packages |
 |---|---|---|
-| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno` |
+| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs` |
 | Windows + Arch WSL2 | `~/Code/dotfiles` (inside WSL) | `fish nvim fastfetch mise herdr` (WezTerm config is copied to Windows, see below) |
 
 ---
@@ -82,7 +82,7 @@ kernel and picks the phases, package lists and stow packages.
 | `omp` | both | installs oh-my-posh into `~/.local/bin` |
 | `herdr` | both | installs herdr into `~/.local/bin`, agent integrations (claude/copilot/codex if present), the herdr agent skill |
 | `rust` | desktop | `rustup default stable` |
-| `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), re-registers VMs exported to `/mnt/FILES/VMs/*.xml` |
+| `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), installs AULA/Rapoo WebHID udev rules, re-registers VMs exported to `/mnt/FILES/VMs/*.xml` |
 | `desktop` | desktop | gsettings theme/cursor, X11 cursor fallback, WezTerm as KDE terminal, default apps (`scripts/mimeapps-desktop.txt`) |
 | `shell` | both | sets fish as the login shell |
 | `git` | both | applies global git config |
@@ -226,14 +226,14 @@ CachyOS desktop:
 
 ```sh
 cd /mnt/FILES/Projects/dotfiles
-stow -n -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno
-stow -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno
+stow -n -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs
+stow -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs
 ```
 
 Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`.
 
 **Not** stowed in WSL — `wezterm` (runs on the Windows host, its config is copied),
-`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno` (desktop only).
+`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs` (desktop only).
 
 Noctalia writes its settings (`~/.local/state/noctalia/settings.toml`, `state.toml`) through the stow
 symlinks, so every change made in its settings panel shows up in `git status` here.

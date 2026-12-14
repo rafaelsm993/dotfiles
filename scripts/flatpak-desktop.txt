@@ -6,3 +6,4 @@ com.discordapp.Discord
 com.obsproject.Studio
 md.obsidian.Obsidian
 com.spotify.Client
+org.mozilla.thunderbird_esr

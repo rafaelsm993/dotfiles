@@ -1,0 +1,2 @@
+# AULA Hub WebHID access for this receiver and the active local session only.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="fefe", TAG+="uaccess"

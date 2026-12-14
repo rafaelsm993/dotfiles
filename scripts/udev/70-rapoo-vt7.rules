@@ -1,0 +1,2 @@
+# Rapoo Hub WebHID access for this receiver and the active local session only.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="24ae", ATTRS{idProduct}=="1413", TAG+="uaccess"

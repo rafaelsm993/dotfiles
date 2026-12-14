@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AULA Hub
+Comment=Open the official AULA keyboard configurator
+Exec=/usr/bin/vivaldi https://hub.aulacn.com/
+TryExec=/usr/bin/vivaldi
+Icon=input-keyboard
+Terminal=false
+Categories=Settings;HardwareSettings;

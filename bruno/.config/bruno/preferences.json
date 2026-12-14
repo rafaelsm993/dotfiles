@@ -77,7 +77,7 @@
 		"onboarding": {
 			"hasLaunchedBefore": true,
 			"hasSeenWelcomeModal": true,
-			"lastSeenVersion": "4.3.0",
+			"lastSeenVersion": "4.4.0",
 			"hasSentFirstRequest": true
 		},
 		"general": {
@@ -139,6 +139,6 @@
 		}
 	},
 	"themeMode": "system",
-	"themeBg": "#16181a",
+	"themeBg": "#1a1a1a",
 	"maximized": true
 }

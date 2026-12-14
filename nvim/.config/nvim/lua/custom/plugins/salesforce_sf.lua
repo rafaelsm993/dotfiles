@@ -2,7 +2,7 @@
 -- Provides org management, deploy, retrieve, and diff via the `sf` CLI
 -- All commands under <leader>F (Force/Salesforce) group
 --
--- Prerequisites: `sf` CLI must be in PATH
+-- Prerequisites: `sf` CLI on PATH or installed via mise
 -- Keymaps (only active inside an sfdx-project):
 --   <leader>Fa  Execute current .apex file as anonymous Apex (normal: whole file, visual: selection)
 --   <leader>Fo  Select & set default org
@@ -36,6 +36,15 @@ return {
     name = 'salesforce-sf-keymaps',
     lazy = false,
     init = function()
+      if vim.fn.has 'win32' == 0 and vim.fn.executable 'sf' == 0 then
+        local data_home = vim.env.XDG_DATA_HOME or vim.fn.expand '~/.local/share'
+        local shims = (vim.env.MISE_DATA_DIR or data_home .. '/mise') .. '/shims'
+        if vim.fn.executable(shims .. '/sf') == 1 then
+          local path = vim.env.PATH
+          vim.env.PATH = path and path ~= '' and (path .. ':' .. shims) or shims
+        end
+      end
+
       vim.api.nvim_create_autocmd('User', {
         pattern = 'LazyDone',
         once = true,
