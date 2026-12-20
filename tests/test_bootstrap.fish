@@ -92,6 +92,17 @@ function test_obs_phase_waits_for_first_obs_launch
     assert_contains 'launch it once' $out
 end
 
+function test_vivaldi_look_is_restored_by_bootstrap
+    set -l root (mktemp -d -t dotfiles-vivaldi.XXXXXXXX)
+    set -l out (env DOTFILES_VIVALDI_PROFILE=$root fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only vivaldi 2>&1)
+    rm -rf $root
+    assert_contains 'Phase: Vivaldi look and feel' $out; or return 1
+    assert_contains "apps/vivaldi/look.py restore --profile $root" $out; or return 1
+    assert_contains 'systemctl --user enable --now dotfiles-vivaldi-look.timer' $out; or return 1
+    set -l out (_boot --dry-run --profile desktop --only stow)
+    assert_contains 'stowed vivaldi' $out
+end
+
 function test_yazi_config_is_stowed_on_both_profiles
     for profile in wsl desktop
         set -l out (_boot --dry-run --profile $profile --only stow)
@@ -180,7 +191,7 @@ end
 function test_stable_profile_sequences
     set -l out (_boot --help)
     assert_contains 'Phases (wsl): packages wslconf stow mise npm sfplugins omp herdr shell git verify' $out; or return 1
-    assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs prune login loginactivate shell git projects hermes verify' $out
+assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs vivaldi prune login loginactivate shell git projects hermes verify' $out
 end
 
 function test_invalid_phase_and_missing_argument

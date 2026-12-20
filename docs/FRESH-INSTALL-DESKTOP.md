@@ -198,6 +198,21 @@ VM from `/mnt/FILES/VMs/<name>.xml` (disks and snapshots are already on the driv
 
 ---
 
+## Vivaldi look and feel
+
+The `vivaldi` phase applies `apps/vivaldi/look-and-feel` (theme with its background image,
+panels, toolbars, tabs, layouts, shortcuts) to `~/.config/vivaldi/Default`. It works before
+Vivaldi's first launch and skips while Vivaldi is open (close it, then
+`./bootstrap.fish --profile desktop --only vivaldi`). Passwords, cookies, history, bookmarks
+and the Vivaldi account are never copied: sign in to Vivaldi Sync yourself.
+
+- Your current look is saved into the repo automatically (`dotfiles-vivaldi-look.timer`: 2 min
+  after login, then every 15 min). It only writes when the look changed; review and commit
+  `apps/vivaldi/look-and-feel` like any other change. Run it now: `dotfiles-vivaldi-look export`.
+- Compare the live browser with the repo copy: `dotfiles-vivaldi-look check`.
+- Re-apply the repo copy over local tweaks (Vivaldi closed): `dotfiles-vivaldi-look restore --force`.
+- The first restore keeps your previous settings file as `Preferences.before-look-restore`.
+
 ## Re-running later
 
 The bootstrap is idempotent:

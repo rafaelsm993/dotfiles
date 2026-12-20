@@ -16,7 +16,7 @@ set -l modules $REPO_ROOT/scripts/bootstrap
 for module in profiles cli run
     source $modules/$module.fish; or exit 1
 end
-for phase in packages storage applications dotfiles runtimes salesforce desktop obs prune login shell projects hermes verify
+for phase in packages storage applications dotfiles runtimes salesforce desktop obs vivaldi prune login shell projects hermes verify
     source $modules/phases/$phase.fish; or exit 1
 end
 bootstrap_parse_args $argv; or exit $status

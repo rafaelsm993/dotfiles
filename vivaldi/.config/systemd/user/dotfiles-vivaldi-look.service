@@ -1,0 +1,6 @@
+[Unit]
+Description=Save Vivaldi's look and feel into the dotfiles repo
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/dotfiles-vivaldi-look export --auto

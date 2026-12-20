@@ -20,8 +20,8 @@ function set_profile_vars
             set -g STOW_PACKAGES fish nvim fastfetch mise herdr yazi hermes-live
             set -g PHASES packages wslconf stow mise npm sfplugins omp herdr shell git verify
         case desktop
-            set -g STOW_PACKAGES fish nvim fastfetch mise herdr yazi hermes-live wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes obs
-            set -g PHASES packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs prune login loginactivate shell git projects hermes verify
+            set -g STOW_PACKAGES fish nvim fastfetch mise herdr yazi hermes-live wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes obs vivaldi
+            set -g PHASES packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs vivaldi prune login loginactivate shell git projects hermes verify
         case '*'
             return 1
     end
