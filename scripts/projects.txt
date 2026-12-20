@@ -2,6 +2,8 @@
 # drive is mounted, else ~/Projects (needs: gh auth login).
 # dir|github owner/repo|mise tools for mise.local.toml (tool=version, space separated)|prepare command|worktrees (dir=branch, space separated, next to the clone)
 dotfiles|rafaelsm993/dotfiles||
+# Neovim Salesforce plugin; the dotfiles load it from here (nvim/.config/nvim/lua/custom/plugins/salesforce_sf.lua).
+sf-neovim-dx|rafaelsm993/sf-neovim-dx||
 obisidian-journal|rafaelsm993/obisidian-journal||
 tauri-app|rafaelsm993/tauri-project|java=temurin-17|npm ci && npx playwright install chromium
 # tramontina-sf: no prep - its .gitignore is "/*", so package.json, the lock

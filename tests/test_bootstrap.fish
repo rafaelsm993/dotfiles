@@ -36,9 +36,71 @@ function test_desktop_verify_does_not_require_sf_keychain
     end
 end
 
+function test_appimage_repairs_launchers_for_existing_binaries
+    set -l scratch (mktemp -d)
+    or return 1
+    set -l apps $scratch/home/.local/share/applications
+    mkdir -p $apps $scratch/bin
+    # Simulate the per-user fallback even on a machine with FILES mounted.
+    printf '%s\n' '#!/bin/sh' 'exit 1' >$scratch/bin/mountpoint
+    for file in Bruno.AppImage recomplauncher_fixture_amd64.AppImage
+        printf '%s\n' '#!/bin/sh' '[ "$1" = --appimage-extract ] || exit 1' 'mkdir -p "squashfs-root/$(dirname "$2")"' 'printf fixture > "squashfs-root/$2"' >$apps/$file
+        chmod +x $apps/$file
+    end
+    chmod +x $scratch/bin/mountpoint
+    printf '%s\n' '[Desktop Entry]' 'Name=Outdated' >$apps/bruno.desktop
+    set -lx HOME $scratch/home
+    set -lx PATH $scratch/bin $PATH
+    fish $REPO_ROOT/bootstrap.fish --profile desktop --only appimage
+    and grep -Fxq 'Name=Bruno' $apps/bruno.desktop
+    and grep -Fxq 'Comment=Send and test HTTP API requests and manage collections' $apps/bruno.desktop
+    and grep -Fxq "Icon=$scratch/home/.local/share/icons/bruno-appimage.png" $apps/bruno.desktop
+    and grep -Fxq "TryExec=$apps/recomplauncher_fixture_amd64.AppImage" $apps/recomplauncher.desktop
+    and test -s $scratch/home/.local/share/icons/recomplauncher-appimage.png
+    set -l result $status
+    rm -rf -- $scratch
+    return $result
+end
+
 function test_desktop_flatpak_includes_thunderbird_esr
     set -l out (_boot --dry-run --profile desktop --only flatpak)
     assert_contains 'org.mozilla.thunderbird_esr' $out
+end
+
+function test_obs_instant_replay_is_bootstrapped
+    set -l out (_boot --dry-run --profile desktop --only flatpak)
+    assert_contains 'com.obsproject.Studio.Plugin.OBSVkCapture' $out; or return 1
+    grep -Fxq obs-vkcapture $REPO_ROOT/scripts/packages-desktop.txt; or return 1
+    grep -Fxq lib32-obs-vkcapture $REPO_ROOT/scripts/packages-desktop.txt; or return 1
+    grep -Fxq gtk4-layer-shell $REPO_ROOT/scripts/packages-desktop.txt; or return 1
+    set -l root (mktemp -d -t dotfiles-obs.XXXXXXXX)
+    touch $root/user.ini
+    set -l out (env DOTFILES_OBS_CONFIG_ROOT=$root fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only obs 2>&1)
+    rm -rf $root
+    assert_contains 'Phase: OBS instant replay' $out; or return 1
+    assert_contains "apps/obs/configure.py --config-root $root" $out; or return 1
+    assert_contains 'ufw allow from 127.0.0.1 to any port 4455 proto tcp' $out; or return 1
+    assert_contains 'ufw deny 4455/tcp' $out; or return 1
+    set -l out (_boot --dry-run --profile desktop --only stow)
+    assert_contains 'stowed obs' $out
+end
+
+function test_obs_phase_waits_for_first_obs_launch
+    set -l root (mktemp -d -t dotfiles-obs.XXXXXXXX)
+    set -l out (env DOTFILES_OBS_CONFIG_ROOT=$root fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only obs 2>&1)
+    rm -rf $root
+    assert_contains 'launch it once' $out
+end
+
+function test_yazi_config_is_stowed_on_both_profiles
+    for profile in wsl desktop
+        set -l out (_boot --dry-run --profile $profile --only stow)
+        assert_contains 'stowed yazi' $out; or return 1
+        assert_contains 'stowed hermes-live' $out; or return 1
+    end
+    grep -q '^image_bound = \[20000, 20000\]' $REPO_ROOT/yazi/.config/yazi/yazi.toml; or return 1
+    # Neovim's terminal cannot show images: chafa draws them as text there.
+    grep -Fxq chafa $REPO_ROOT/scripts/packages.txt
 end
 
 function test_desktop_stows_hardware_hub_launchers
@@ -84,6 +146,84 @@ function test_with_runs_alongside_only
 end
 
 function test_hermes_import_targets_root_profile
-    set -l out (_boot --dry-run --force --profile desktop --only hermes)
-    assert_contains 'hermes -p default import --force' $out
+    set -l scratch (mktemp -d)
+    or return 1
+    mkdir -p $scratch/home $scratch/bin $scratch/repo/scripts $scratch/drive/Backups/hermes
+    cp $REPO_ROOT/bootstrap.fish $scratch/repo/
+    touch $scratch/repo/.stowrc
+    cp -r $REPO_ROOT/scripts/lib.fish $REPO_ROOT/scripts/bootstrap $scratch/repo/scripts/
+    printf 'LABEL=FILES|%s|btrfs|defaults|Apps\n' $scratch/drive >$scratch/repo/scripts/apps-drive.conf
+    touch $scratch/drive/Backups/hermes/hermes-backup-test.zip
+    printf '%s\n' '#!/bin/sh' 'exit 0' >$scratch/bin/mountpoint
+    chmod +x $scratch/bin/mountpoint
+    set -lx HOME $scratch/home
+    set -lx PATH $scratch/bin $PATH
+    set -l out (fish $scratch/repo/bootstrap.fish --dry-run --force --profile desktop --only hermes 2>&1)
+    rm -rf -- $scratch
+    assert_contains 'hermes -p default import --force' $out; or return 1
+    assert_contains 'would run: hermes config set display.interface cli' $out
+end
+
+function test_fresh_hermes_provisions_cli_without_a_backup
+    set -l scratch (mktemp -d)
+    or return 1
+    mkdir -p $scratch/home $scratch/bin
+    printf '%s\n' '#!/bin/sh' 'exit 1' >$scratch/bin/mountpoint
+    chmod +x $scratch/bin/mountpoint
+    set -lx HOME $scratch/home
+    set -lx PATH $scratch/bin $PATH
+    set -l out (_boot --dry-run --profile desktop --only hermes)
+    rm -rf -- $scratch
+    assert_contains 'no hermes-backup-*.zip' $out; or return 1
+    assert_contains 'would run: hermes config set display.interface cli' $out
+end
+function test_stable_profile_sequences
+    set -l out (_boot --help)
+    assert_contains 'Phases (wsl): packages wslconf stow mise npm sfplugins omp herdr shell git verify' $out; or return 1
+    assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs prune login loginactivate shell git projects hermes verify' $out
+end
+
+function test_invalid_phase_and_missing_argument
+    _boot --profile wsl --only services >/dev/null
+    assert_eq 2 $status; or return 1
+    _boot --only >/dev/null
+    assert_eq 2 $status
+end
+
+function test_skip_wins_over_repeated_only
+    set -l out (_boot --dry-run --profile desktop --only hermes --only stow --skip hermes)
+    assert_contains 'Phase: stow symlinks' $out; or return 1
+    not string match -q '*Phase: Hermes Agent*' $out
+end
+function test_unused_apps_are_pruned_only_on_desktop
+    set -l out (_boot --dry-run --profile desktop --only prune)
+    assert_contains 'Phase: remove unused desktop apps' $out; or return 1
+    _boot --dry-run --profile wsl --only prune >/dev/null
+    assert_eq 2 $status
+end
+
+function test_meld_is_not_reinstalled
+    if grep -Fxq meld $REPO_ROOT/scripts/packages-desktop.txt
+        echo 'Meld would be installed again'
+        return 1
+    end
+end
+function test_login_activation_is_opt_in
+    set -l out (_boot --dry-run --profile desktop --only login)
+    assert_contains 'Phase: login theme assets' $out; or return 1
+    assert_contains "phase 'loginactivate' (opt-in: add --with loginactivate)" $out
+end
+
+function test_projects_clones_sf_neovim_dx_next_to_dotfiles
+    set -l out (_boot --dry-run --profile desktop --only projects)
+    if not string match -q -- '*gh repo clone rafaelsm993/sf-neovim-dx */Projects/sf-neovim-dx' $out
+        assert_contains 'sf-neovim-dx already cloned' $out; or return 1
+    end
+    for profile in desktop wsl
+        set -l stow (_boot --dry-run --profile $profile --only stow)
+        if string match -q -- '*Plugin mirror*' $stow
+            echo '    stow still manages the old in-repo plugin mirror'
+            return 1
+        end
+    end
 end

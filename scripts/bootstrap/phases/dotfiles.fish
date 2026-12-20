@@ -1,0 +1,69 @@
+function phase_wslconf
+    log_info "Phase: /etc/wsl.conf"
+
+    if not grep -qi microsoft /proc/version
+        log_skip "not running under WSL"
+        return 0
+    end
+
+    set -l template $REPO_ROOT/scripts/wsl.conf.template
+    if not test -f $template
+        log_error "missing $template"
+        return 1
+    end
+
+    # Render the template for the current user (no hardcoded username).
+    set -l rendered (mktemp)
+    sed "s/__USER__/"(whoami)"/" $template >$rendered
+
+    if test -f /etc/wsl.conf; and test $DOTFILES_FORCE -eq 0
+        if diff -q /etc/wsl.conf $rendered >/dev/null 2>&1
+            log_skip "/etc/wsl.conf already matches"
+        else
+            log_warn "/etc/wsl.conf exists and differs - leaving it alone (use --force to overwrite)"
+            diff /etc/wsl.conf $rendered
+        end
+        rm -f $rendered
+        return 0
+    end
+
+    run sudo install -m 0644 $rendered /etc/wsl.conf
+    rm -f $rendered
+    log_warn "wsl.conf changed - run 'wsl --shutdown' from Windows for it to take effect"
+end
+
+function phase_stow
+    log_info "Phase: stow symlinks"
+
+    if not have stow
+        log_error "stow not installed - run the packages phase first"
+        return 1
+    end
+
+    # .stowrc holds machine-specific absolute paths, so pass ours explicitly.
+    for pkg in $STOW_PACKAGES
+        if not test -d $REPO_ROOT/$pkg
+            log_warn "no such stow package: $pkg"
+            continue
+        end
+
+        # Real files (often from /etc/skel or an app's first run) block stow.
+        # Back each one up instead of failing or clobbering it.
+        for rel in (stow_conflicts $REPO_ROOT $HOME $pkg)
+            set -l backup $HOME/$rel.pre-stow.(date +%Y%m%d%H%M%S)
+            log_warn "$HOME/$rel is in the way - backing up to $backup"
+            run mv $HOME/$rel $backup
+        end
+
+        # --no-folding: link files, not whole dirs, so runtime state
+        # (herdr sessions/logs, fish_variables churn) never lands in the repo.
+        if run stow --no-folding --restow --target=$HOME --dir=$REPO_ROOT $pkg
+            log_ok "stowed $pkg"
+        else
+            log_error "stow failed for $pkg"
+        end
+    end
+
+    test $PROFILE = wsl; and log_skip "not stowed in WSL: wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes"
+    return 0
+end

@@ -9,8 +9,8 @@ Machines:
 
 | Machine | Repo path | Stowed packages |
 |---|---|---|
-| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs` |
-| Windows + Arch WSL2 | `~/Code/dotfiles` (inside WSL) | `fish nvim fastfetch mise herdr` (WezTerm config is copied to Windows, see below) |
+| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr yazi hermes-live wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes` |
+| Windows + Arch WSL2 | `~/Code/dotfiles` (inside WSL) | `fish nvim fastfetch mise herdr yazi hermes-live` (WezTerm config is copied to Windows, see below) |
 
 ---
 
@@ -60,6 +60,37 @@ Full walkthrough: **[docs/FRESH-INSTALL-DESKTOP.md](docs/FRESH-INSTALL-DESKTOP.m
 
 ---
 
+## Login and lock appearance
+
+Open **Login & Lock Themes** to choose Anime Sea, Moon Wreck or Berserk artwork,
+or edit the native Noctalia lock layout. **Super+Escape** is unchanged. Login
+changes use authenticated pkexec; they never log you out or restart services.
+Installation and next-boot SDDM activation are separate bootstrap phases.
+See [Login & Lock Themes](docs/LOGIN-AND-LOCK.md) for setup, previews and recovery.
+
+## Salesforce in Neovim
+
+The Salesforce mappings live in [sf-neovim-dx](https://github.com/rafaelsm993/sf-neovim-dx),
+its own repository, cloned next to this one by the opt-in `projects` phase
+(`../sf-neovim-dx`; override with `SF_NEOVIM_DX_DIR`). Neovim loads that working tree directly:
+saving a plugin file reloads it once Salesforce work and diff tabs are idle. `<leader>F=` compares
+your live buffer, or everything listed in the current `package.xml`, against the org.
+
+## Desktop cleanup policy
+
+The desktop bootstrap removes Micro (plus `cachyos-micro-settings`), Alacritty, Firefox,
+Meld and Shelly via normal `pacman -R`, after an exact-set dependency preflight. It does
+not recursively prune dependencies or delete application profiles/data. Preview with
+`./bootstrap.fish --profile desktop --only prune --dry-run`, then run the same command
+without `--dry-run` to apply. Repeating it is a no-op once the packages are absent.
+
+Kitty, Swash and Text Editor stay because `cachyos-hypr-noctalia` requires them;
+Text Editor remains the text/plain default. Sched-ext Manager stays because
+`cachyos-kernel-manager` requires it. The active scheduler and its configuration
+are untouched. Future dependency changes fail the preflight rather than removing
+those parent packages. See [configuration review](docs/CONFIG-REVIEW.md) for the
+non-Neovim file-size audit and module boundaries.
+
 ## Bootstrap
 
 `bootstrap.sh` is a tiny POSIX shim that installs fish (a fresh Arch box doesn't
@@ -84,6 +115,10 @@ kernel and picks the phases, package lists and stow packages.
 | `rust` | desktop | `rustup default stable` |
 | `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), installs AULA/Rapoo WebHID udev rules, re-registers VMs exported to `/mnt/FILES/VMs/*.xml` |
 | `desktop` | desktop | gsettings theme/cursor, X11 cursor fallback, WezTerm as KDE terminal, default apps (`scripts/mimeapps-desktop.txt`) |
+| `obs` | desktop | OBS instant replay: 20 s replay buffer, VAAPI encoder, `Recording …`/`Instant Replay …` names, password websocket limited to this PC by ufw (`docs/OBS-INSTANT-REPLAY.md`) |
+| `prune` | desktop | removes only `scripts/remove-desktop.txt` packages with checked dependencies; no recursive cleanup or user-data deletion |
+| `login` | desktop | installs pinned SilentSDDM anime presets and root-owned selector; no service changes |
+| `loginactivate` | desktop, opt-in | selects SDDM for next boot, without stopping the current greetd session |
 | `shell` | both | sets fish as the login shell |
 | `git` | both | applies global git config |
 | `projects` | desktop, opt-in | clones `scripts/projects.txt` into `/mnt/FILES/Projects` (or `~/Projects`), pins per-project mise tools, runs the prep command once |
@@ -95,7 +130,7 @@ kernel and picks the phases, package lists and stow packages.
 ```sh
 ./bootstrap.fish --dry-run          # print actions, change nothing
 ./bootstrap.fish --profile desktop  # override the auto-detected profile (wsl|desktop)
-./bootstrap.fish --with projects    # also run an opt-in phase (projects, hermes)
+./bootstrap.fish --with projects    # also run an opt-in phase (projects, hermes, loginactivate)
 ./bootstrap.fish --only stow        # run a single phase (repeatable)
 ./bootstrap.fish --skip packages    # skip a phase (repeatable)
 ./bootstrap.fish --force            # redo steps normally skipped when present
@@ -135,9 +170,10 @@ Edit these rather than the script:
 |---|---|
 | `scripts/packages.txt` | pacman packages shared by both profiles (`#` comments allowed) |
 | `scripts/packages-wsl.txt`, `scripts/packages-desktop.txt` | per-profile pacman additions |
+| `scripts/remove-desktop.txt` | explicit desktop removal policy, applied after desktop setup; dependency changes stop removal |
 | `scripts/aur-desktop.txt` | AUR packages (yay) |
 | `scripts/flatpak-desktop.txt` | Flatpak app IDs (flathub) |
-| `scripts/appimages-desktop.txt` | `name\|owner/repo\|asset suffix\|menu categories` (RecompLauncher, Bruno) |
+| `scripts/appimages-desktop.txt` | AppImage releases plus menu category, generic name, description, search keywords, and bundled icon path (RecompLauncher, Bruno) |
 | `scripts/apps-drive.conf` | `device\|mount point\|fstype\|options\|apps subdir` of the FILES drive |
 | `scripts/mimeapps-desktop.txt` | `desktop-file\|mime types` defaults |
 | `scripts/sf-plugins.txt` | Salesforce CLI plugins |
@@ -226,14 +262,14 @@ CachyOS desktop:
 
 ```sh
 cd /mnt/FILES/Projects/dotfiles
-stow -n -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs
-stow -v fastfetch fish wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs
+stow -n -v fastfetch fish yazi hermes-live wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet
+stow -v fastfetch fish yazi hermes-live wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet
 ```
 
-Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`.
+Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`, `yazi`, `hermes-live`.
 
 **Not** stowed in WSL — `wezterm` (runs on the Windows host, its config is copied),
-`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs` (desktop only).
+`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs`, `keymap-sheet` (desktop only).
 
 Noctalia writes its settings (`~/.local/state/noctalia/settings.toml`, `state.toml`) through the stow
 symlinks, so every change made in its settings panel shows up in `git status` here.
@@ -274,7 +310,28 @@ so the old WezTerm `<leader>` keys now work inside Herdr instead.
 | `CTRL+Space` then `q` | Detach (everything keeps running; `herdr` reattaches) |
 
 WezTerm itself keeps only direct chords: `CTRL+SHIFT+C/V` copy/paste,
-`CTRL+SHIFT+L` debug overlay, `CTRL+SHIFT+O` transparency toggle.
+`CTRL+SHIFT+L` debug overlay, `CTRL+SHIFT+O` transparency toggle, and
+`CTRL+SHIFT+P` theme override.
+
+**Theme.** Every managed surface follows the Noctalia shell automatically while
+it is running, and uses Tokyo Night when it is not (no shell, WSL, Windows).
+No shortcut is needed after login. WezTerm decides and publishes the result;
+Herdr, Neovim, Fish suggestions, the Oh My Posh prompt, fastfetch, Hermes and Yazi follow it. `CTRL+SHIFT+P`
+switches between Tokyo Night and automatic until you log out; `<leader>un`
+does the same for one Neovim. The saved preference lives in the keymap sheet.
+Details and the decision table: `integrations/theme/README.md`.
+
+The optional Hermes bootstrap phase sets the classic CLI as the default for
+launch and resume, preserving Vim input mode. The TUI is opt-in with
+`hermes --tui`. Hermes notes (skins, screenshots, completion):
+`docs/hermes-workflow.md`.
+
+`CTRL+SHIFT+PageDown` makes the WezTerm window (including Herdr) more transparent;
+`CTRL+SHIFT+PageUp` makes it more opaque. Each press changes opacity by 5 points,
+between 50% and 100%. `CTRL+SHIFT+O` still switches between 85% and fully opaque.
+The last change applies to every WezTerm window, new ones included, and is kept
+until reboot (`/tmp/dotfiles-wezterm-opacity-$USER`); after that the opacity saved
+in the keymap sheet (or 85%) is used again.
 
 Useful commands:
 
@@ -443,6 +500,30 @@ Built on kickstart.nvim. See `.github/copilot-instructions.md` for the full
 architecture notes (plugin layout, LSP, formatting, Salesforce integration).
 
 Requires Neovim 0.11+ (`salesforce.lua` uses `vim.lsp.config()` / `vim.lsp.enable()`).
+
+Image previews in Yazi: a normal terminal uses WezTerm's own image protocol.
+Yazi opened from Neovim (`<leader>-`) draws them as coloured text with `chafa`
+instead (blockier, but inside the float): Neovim's terminal cannot draw images,
+and `ueberzugpp` cannot place its window on Hyprland's Lua config (its
+`hyprctl keyword windowrule` / `dispatch` calls are rejected), so it would open
+as a separate tiled window. Large
+images (up to 20000 x 20000 px) are allowed in `yazi/.config/yazi/yazi.toml`.
+
+## Fastfetch logos
+
+New CachyOS shells greet with fastfetch and the next anime art from
+`fastfetch/.config/fastfetch/ascii/` that fits the window
+(`fish/functions/dotfiles_fastfetch.fish`; the last one shown is kept in
+`~/.local/state/dotfiles/fastfetch-art`). Colours follow the theme.
+All arts are resized to one size (14 lines, at most 44 columns) so they sit
+level with the info block. `scripts/fastfetch-ascii-import.py` re-imports
+them from emojicombos.com and keeps your own files there (any name not
+starting with `NNN-`); `--list` shows each art's id, and ids in
+`scripts/fastfetch-ascii-reject.txt` are skipped. To add your own art, save it
+in that folder and run
+`python3 scripts/fastfetch-ascii-import.py --fit fastfetch/.config/fastfetch/ascii/<file>.txt`
+so it gets the same size. New and deleted arts apply on the next terminal, no
+restow needed (the greeting reads the folder in the repo).
 
 ## Lua formatting
 
