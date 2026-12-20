@@ -50,7 +50,12 @@ local function noc(cmd) return hl.dsp.exec_cmd(noctCall .. cmd) end
 -- Or execute your favorite apps at launch like this:
 --
 hl.on("hyprland.start", function () 
+  -- CTRL+SHIFT+P in WezTerm is a per-login theme override: start each session on the saved preference.
+  hl.exec_cmd("rm -f \"$XDG_RUNTIME_DIR/dotfiles-terminal-theme\"")
   hl.exec_cmd("noctalia")
+  -- OBS waits in the tray with the replay buffer on, so Shift+Alt+F2 always has the last 20 s.
+  hl.exec_cmd("command -v obs-replay >/dev/null && flatpak run --branch=stable --arch=x86_64 --command=obs com.obsproject.Studio --startreplaybuffer --minimize-to-tray --disable-shutdown-check")
+  hl.exec_cmd("command -v obs-rec-overlay >/dev/null && obs-rec-overlay")
 end)
 
 
@@ -97,8 +102,8 @@ hl.config({
 
         -- Colors are overridden by Noctalia's generated Lua template when present.
         col = {
-            active_border   = { colors = { "rgba(67ace4ee)", "rgba(5c61d6ee)" }, angle = 45 },
-            inactive_border = "rgba(0d2030aa)",
+            active_border   = { colors = { "rgba(7aa2f7ee)", "rgba(bb9af7ee)" }, angle = 45 },
+            inactive_border = "rgba(1a1b26aa)",
         },
 
         resize_on_border = false,
@@ -219,6 +224,7 @@ hl.config({
 
 hl.config({
     misc = {
+        allow_session_lock_restore = true, -- a crashed locker can be replaced: hyprctl --instance 0 dispatch exec "noctalia msg session lock"
         force_default_wallpaper = -1,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = false, -- If true disables the random hyprland logo / anime girl background. :(
     },
@@ -319,7 +325,8 @@ hl.bind(mainMod .. " + Home",        noc "panel-toggle control-center")
 hl.bind(mainMod .. " + O",           noc "settings-toggle")
 hl.bind(mainMod .. " + M",           noc "settings-toggle system")
 hl.bind(mainMod .. " + X",           noc "panel-toggle session")
-hl.bind(mainMod .. " + Escape",      noc "session lock")
+-- Animated Rei lock when the Rei login preset is selected; Noctalia's lock otherwise (dotfiles-lock).
+hl.bind(mainMod .. " + Escape",      hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/dotfiles-lock"))
 
 -- ── Scrolling layout — focus ──────────────────────────────────────────────────
 -- Horizontal: move between columns; Vertical: move between stacked windows in a column
@@ -435,6 +442,11 @@ hl.bind("CTRL + Print",          hl.dsp.exec_cmd("sleep 3 && flameshot gui --cli
 hl.bind("SHIFT + Print",         hl.dsp.exec_cmd("flameshot full --clipboard " .. flameshotSavePath),   { locked = true })
 hl.bind("CTRL + SHIFT + Print",  hl.dsp.exec_cmd("flameshot full --clipboard"),             { locked = true })
 
+-- ── OBS (Flatpak) through obs-websocket: OBS has no global hotkeys on Wayland ──
+local obsReplay = "~/.local/bin/obs-replay"
+hl.bind("SHIFT + ALT + F1", hl.dsp.exec_cmd(obsReplay .. " record"))  -- OBS: start/stop recording (● REC overlay while on)
+hl.bind("SHIFT + ALT + F2", hl.dsp.exec_cmd(obsReplay .. " replay"))  -- OBS: save instant replay of the last 20 s (obs-replay)
+
 -- ── Media / brightness ────────────────────────────────────────────────────────
 hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",      { locked = true, repeating = true })
@@ -514,15 +526,25 @@ hl.window_rule({
 -- fallback colors below so Hyprland still starts before the first theme apply.
 -- Keep the literal require("noctalia"): Noctalia's template apply.sh greps for
 -- it and appends an unguarded copy (which breaks a fresh install) if missing.
+local noctalia_colors
 do
     local ok, noctalia = pcall(function() return require("noctalia") end)
     if ok and type(noctalia) == "table" and type(noctalia.apply_theme) == "function" then
         noctalia.apply_theme()
+        noctalia_colors = noctalia.colors
     end
 end
 
--- ── Border gradient (after optional Noctalia theme — overrides its flat border)
+-- ── Border gradient (after the Noctalia theme, which sets a flat border)
+-- Keep the familiar 45° two-colour gradient, drawn from the Noctalia palette
+-- (primary -> secondary) when the theme exists, Tokyo Night otherwise; same
+-- policy as the terminal (integrations/theme/README.md).
+local function hex(color, fallback)
+    local value = type(color) == "string" and color:match("^rgba?%((%x%x%x%x%x%x)")
+    return value or fallback
+end
+local c = noctalia_colors or {}
 hl.config({ general = { col = {
-    active_border   = { colors = { "rgba(67ace4ee)", "rgba(5c61d6ee)" }, angle = 45 },
-    inactive_border = "rgba(0d2030aa)",
+    active_border   = { colors = { "rgba(" .. hex(c.primary, "7aa2f7") .. "ee)", "rgba(" .. hex(c.secondary, "bb9af7") .. "ee)" }, angle = 45 },
+    inactive_border = "rgba(" .. hex(c.surface, "1a1b26") .. "aa)",
 }}})

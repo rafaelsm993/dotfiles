@@ -1,7 +1,7 @@
-# name|github owner/repo|asset suffix|menu categories (optional, default Game)
+# name|github owner/repo|asset suffix|menu categories (default Game)|generic name|description|keywords (;-separated)|bundled PNG path
 # Downloads the newest release asset (prereleases included) into
 # /mnt/FILES/Apps/AppImages (or ~/.local/share/applications without the drive)
 # and writes ~/.local/share/applications/<name>.desktop with TryExec, so the
 # menu entry hides while the drive is unplugged.
-RecompLauncher|elripalda/RecompLauncher|_amd64.AppImage
-Bruno|usebruno/bruno|_x86_64_linux.AppImage|Development
+RecompLauncher|elripalda/RecompLauncher|_amd64.AppImage|Game|Game Recompilation Launcher|Browse, install, and launch recompiled games|Recomp;Recomp Launcher;games;gaming;launcher;ports;|RecompLauncher.png
+Bruno|usebruno/bruno|_x86_64_linux.AppImage|Development|API Client|Send and test HTTP API requests and manage collections|API;HTTP;REST;GraphQL;requests;collections;|usr/share/icons/hicolor/1024x1024/apps/bruno.png

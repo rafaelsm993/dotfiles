@@ -1,56 +1,60 @@
+-- Neovim's terminal cannot draw WezTerm's inline images, but Yazi trusts the
+-- terminal variables and would try anyway (blank preview). Its Wayland overlay
+-- (ueberzugpp) is no option either: Hyprland's Lua config rejects the hyprctl
+-- calls ueberzugpp uses to float and place its window, so it opens as a tiled
+-- window beside the terminal. Hiding both makes Yazi preview with chafa, drawn
+-- as text inside the float. Yazi's `cc` copy still reaches the clipboard via
+-- OSC 52, which Neovim's terminal forwards. Everything else is untouched.
+local OUTER_TERMINAL = {
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
+  'WEZTERM_EXECUTABLE',
+  'WEZTERM_EXECUTABLE_DIR',
+  'XDG_SESSION_TYPE',
+  'WAYLAND_DISPLAY',
+  'DISPLAY',
+}
+
+local function without_outer_terminal(open)
+  return function(...)
+    local saved = {}
+    for _, name in ipairs(OUTER_TERMINAL) do
+      saved[name], vim.env[name] = vim.env[name], nil
+    end
+    local ok, err = pcall(open, ...)
+    for name, value in pairs(saved) do
+      vim.env[name] = value
+    end
+    if not ok then error(err, 0) end
+  end
+end
+
 ---@type LazySpec
 return {
-  "mikavilpas/yazi.nvim",
-  version = "*", -- use the latest stable version
-  event = "VeryLazy",
+  'mikavilpas/yazi.nvim',
+  version = '*',
+  event = 'VeryLazy',
   dependencies = {
-    { "nvim-lua/plenary.nvim", lazy = true },
+    { 'nvim-lua/plenary.nvim', lazy = true },
   },
   keys = {
-    -- 👇 in this section, choose your own keymappings!
-    {
-      "<leader>-",
-      mode = { "n", "v" },
-      "<cmd>Yazi<cr>",
-      desc = "Open yazi at the current file",
-    },
-    {
-      -- Open in the current working directory
-      "<leader>cw",
-      "<cmd>Yazi cwd<cr>",
-      desc = "Open the file manager in nvim's working directory",
-    },
-    {
-      "<c-up>",
-      "<cmd>Yazi toggle<cr>",
-      desc = "Resume the last yazi session",
-    },
+    { '<leader>-', mode = { 'n', 'v' }, '<cmd>Yazi<cr>', desc = 'Open yazi at the current file' },
+    { '<leader>cw', '<cmd>Yazi cwd<cr>', desc = "Open the file manager in nvim's working directory" },
+    { '<c-up>', '<cmd>Yazi toggle<cr>', desc = 'Resume the last yazi session' },
   },
   ---@type YaziConfig | {}
   opts = {
-    -- if you want to open yazi instead of netrw, see below for more info
     open_for_directories = false,
-    keymaps = {
-      show_help = "<f1>",
-    },
+    keymaps = { show_help = '<f1>' },
   },
-  -- 👇 if you use `open_for_directories=true`, this is recommended
+  config = function(_, opts)
+    local yazi = require 'yazi'
+    yazi.setup(opts)
+    -- :Yazi, :Yazi cwd and :Yazi toggle all start Yazi through this function.
+    yazi.yazi = without_outer_terminal(yazi.yazi)
+  end,
   init = function()
-    if vim.fn.has "win32" == 1 then
-      local paths = {
-        vim.fn.expand "$LOCALAPPDATA" .. "\\Microsoft\\WinGet\\Packages\\sxyazi.yazi_Microsoft.Winget.Source_8wekyb3d8bbwe\\yazi-x86_64-pc-windows-msvc",
-        "C:\\Program Files\\Git\\usr\\bin", -- provides file.exe, required by yazi MIME detection on Windows
-      }
-      for _, path in ipairs(paths) do
-        if vim.fn.isdirectory(path) == 1 and not vim.env.PATH:find(path, 1, true) then
-          vim.env.PATH = path .. ";" .. vim.env.PATH
-        end
-      end
-    end
-
-    -- mark netrw as loaded so it's not loaded at all.
-    --
-    -- More details: https://github.com/mikavilpas/yazi.nvim/issues/802
+    -- Keep netrw out of the way (https://github.com/mikavilpas/yazi.nvim/issues/802).
     vim.g.loaded_netrwPlugin = 1
   end,
 }

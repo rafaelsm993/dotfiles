@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+[ "$(id -u)" = 0 ] || { echo 'administrator authorization required' >&2; exit 1; }
+[ "$#" = 1 ] || exit 2
+case "$1" in anime-sea|moon-wreck|berserk|rei) preset=$1 ;; *) exit 2 ;; esac
+root=/usr/share/sddm/themes
+config=/etc/sddm.conf.d
+[ -f "$root/silent-dotfiles-$preset/.dotfiles-managed" ] || exit 1
+[ -f "$root/silent-dotfiles-$preset/Main.qml" ] || exit 1
+[ -f "$root/silent-dotfiles-$preset/configs/dotfiles.conf" ] || exit 1
+[ -d "$config" ] || exit 1
+umask 022
+exec 9>/run/lock/dotfiles-login-theme.lock
+flock 9
+temp=$(mktemp "$config/.dotfiles-theme.XXXXXX")
+trap 'rm -f -- "$temp"' EXIT HUP INT TERM
+printf '[Theme]\nCurrent=silent-dotfiles-%s\n' "$preset" > "$temp"
+chmod 0644 "$temp"
+mv -f -- "$temp" "$config/90-dotfiles-screen-theme.conf"

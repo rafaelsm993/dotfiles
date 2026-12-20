@@ -1,0 +1,8 @@
+# Explicitly unwanted apps; keep distro/kernel-manager hard dependencies.
+# No recursive dependency pruning and no deletion of user data.
+micro
+cachyos-micro-settings
+alacritty
+firefox
+meld
+shelly

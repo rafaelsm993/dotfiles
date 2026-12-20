@@ -1,0 +1,78 @@
+function phase_verify
+    log_info "Phase: verification"
+    set -l failures 0
+
+    set -l cmds fish git gh nvim stow mise node npm sf oh-my-posh fastfetch rg fd yazi lazygit herdr jq
+    test $PROFILE = desktop
+    and set -a cmds wezterm python3 Hyprland noctalia cargo rustc flatpak docker virt-manager flameshot vivaldi-stable mangohud
+    for c in $cmds
+        if have $c
+            log_ok "$c -> "(command -v $c)
+        else
+            log_error "$c NOT FOUND"
+            set failures (math $failures + 1)
+        end
+    end
+
+    # --no-folding: ~/.config/<pkg> is a real dir of file links. "Fully stowed"
+    # = nothing left to LINK and no app has replaced a link with a real file.
+    for l in $STOW_PACKAGES
+        if not test -d $REPO_ROOT/$l
+            log_error "stow package $l missing from the repo"
+            set failures (math $failures + 1)
+            continue
+        end
+        set -l pending (stow -n -v --no-folding --target=$HOME --dir=$REPO_ROOT $l 2>&1 | string match -r '^LINK: .*')
+        set -l blocked (stow_conflicts $REPO_ROOT $HOME $l)
+        if test (count $pending) -eq 0; and test (count $blocked) -eq 0
+            log_ok "$l fully stowed"
+        else
+            log_error "$l: "(count $pending)" unlinked, "(count $blocked)" replaced by real files ($blocked) - run: ./bootstrap.fish --only stow"
+            set failures (math $failures + 1)
+        end
+    end
+
+    if have herdr
+        if herdr config check >/dev/null 2>&1
+            log_ok "herdr config check passed"
+        else
+            log_error "herdr config check failed - run: herdr config check"
+            set failures (math $failures + 1)
+        end
+    end
+
+    if test $PROFILE = wsl
+        # WSL has no D-Bus secret service: the Salesforce CLI must use its
+        # file-based keychain. On the desktop the real keychain is used and
+        # forcing the file one causes AuthDecryptError.
+        if grep -q SF_USE_GENERIC_UNIX_KEYCHAIN $HOME/.config/fish/config.fish 2>/dev/null
+            log_ok "SF_USE_GENERIC_UNIX_KEYCHAIN present in fish config"
+        else
+            log_error "SF_USE_GENERIC_UNIX_KEYCHAIN missing - sf CLI will fail in WSL"
+            set failures (math $failures + 1)
+        end
+        if mount | grep -q 'on /mnt/c .*metadata'
+            log_ok "/mnt/c mounted with metadata"
+        else
+            log_warn "/mnt/c lacks 'metadata' - check /etc/wsl.conf, then run 'wsl --shutdown'"
+        end
+    else
+        # Package: /usr/share/icons. Manual installs: ~/.local/share/icons or ~/.icons.
+        set -l cursor (path filter -d {/usr/share/icons,$HOME/.local/share/icons,$HOME/.icons}/Bibata-Modern-Ice)
+        if set -q cursor[1]
+            log_ok "Bibata cursor installed: $cursor[1]"
+        else
+            log_error "Bibata-Modern-Ice cursor missing"
+            set failures (math $failures + 1)
+        end
+    end
+
+    echo
+    if test $failures -eq 0
+        log_ok "all checks passed"
+        return 0
+    else
+        log_error "$failures check(s) failed"
+        return 1
+    end
+end

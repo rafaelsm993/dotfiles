@@ -1,4 +1,13 @@
 export BROWSER=vivaldi-stable
+# MangoHud's Vulkan layer in every game (Steam/Proton included); it starts hidden
+# (no_display in MangoHud.conf). DISABLE_MANGOHUD=1 turns it off for one program.
+export MANGOHUD=1
+# Desktop entries and launchers (Noctalia) start apps with this PATH, not
+# fish's; user commands such as dotfiles-keymaps live in ~/.local/bin.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
 export QT_QPA_PLATFORM="wayland;xcb"
 export QT_QPA_PLATFORMTHEME="qt6ct"
 export ELECTRON_OZONE_PLATFORM_HINT=auto

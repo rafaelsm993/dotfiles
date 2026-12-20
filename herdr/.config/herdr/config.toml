@@ -8,7 +8,10 @@
 onboarding = false
 
 [theme]
-name = "tokyo-night"                              # matches wezterm color scheme
+name = "terminal"                                 # follow the WezTerm palette
+
+[theme.custom]
+panel_bg = "reset"                                # inherit window opacity
 
 [terminal]
 # Panes start in fish, matching the login shell.

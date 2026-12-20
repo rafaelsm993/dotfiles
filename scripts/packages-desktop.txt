@@ -4,6 +4,7 @@
 cachyos-hypr-noctalia
 hyprland
 noctalia
+quickshell
 uwsm
 xdg-desktop-portal-hyprland
 dolphin
@@ -12,6 +13,10 @@ xdg-user-dirs
 
 # --- terminal (WezTerm is the standard; kitty only stays as a hard dependency) ---
 wezterm
+# Theme sync helper (WezTerm -> Hermes, Yazi) and the keymap sheet (GTK4).
+python
+python-gobject
+gtk4
 
 # --- fonts ---
 ttf-jetbrains-mono
@@ -45,7 +50,6 @@ yay
 # --- dev: containers, diff, shell helpers ---
 docker
 docker-compose
-meld
 zoxide
 btop
 
@@ -68,3 +72,21 @@ edk2-ovmf
 # --- apps (the rest are Flatpaks on the apps drive, see flatpak-desktop.txt) ---
 vivaldi
 vivaldi-ffmpeg-codecs
+# --- SilentSDDM login (activation is an explicit opt-in) ---
+sddm
+qt6-svg
+qt6-virtualkeyboard
+qt6-multimedia-ffmpeg
+# PNG/JPEG are built into Qt base; extra TIFF/MNG plugins are not required.
+rsync
+polkit
+libnotify
+
+# --- Media player (default for audio/video via scripts/mimeapps-desktop.txt) ---
+vlc
+vlc-plugins-all
+
+# --- OBS instant replay: game capture layer for the Flatpak "Game Capture" source + REC overlay ---
+obs-vkcapture
+lib32-obs-vkcapture
+gtk4-layer-shell

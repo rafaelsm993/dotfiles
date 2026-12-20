@@ -4,44 +4,44 @@ return {
     event = 'VimEnter',
     dependencies = { 'nvim-tree/nvim-web-devicons' },
     config = function()
-      local ok, tn = pcall(require, 'tokyonight.colors')
-      local c      = ok and tn.setup { style = 'night' } or {}
-
-      -- tokyonight-night palette fallbacks
-      local bg      = c.bg           or '#1f2335'
-      local bg_dark = c.bg_dark      or '#1a1b26'
-      local bg_hl   = c.bg_highlight or '#292e42'
-      local fg      = c.fg           or '#c0caf5'
-      local fg_dim  = c.comment      or '#565f89'
-      local blue    = c.blue         or '#7aa2f7'
-
       require('bufferline').setup {
         options = {
           diagnostics             = 'nvim_lsp',
           show_buffer_close_icons = true,
           show_close_icon         = false,
-          separator_style         = 'slant',
+          separator_style         = 'thin',
           always_show_bufferline  = true,
           offsets = {
             { filetype = 'NvimTree', text = 'File Explorer', highlight = 'Directory' },
           },
         },
-        highlights = {
-          fill                  = { bg = bg_dark },
-          background            = { bg = bg,      fg = fg_dim },
-          tab                   = { bg = bg,      fg = fg_dim },
-          tab_selected          = { bg = bg_hl,   fg = fg,    bold = true },
-          tab_close             = { bg = bg_dark,  fg = fg_dim },
-          -- Slant separators: fg must equal fill.bg so the triangle appears cut-out
-          separator             = { fg = bg_dark,  bg = bg },
-          separator_selected    = { fg = bg_dark,  bg = bg_hl },
-          separator_visible     = { fg = bg_dark,  bg = bg },
-          buffer_selected       = { bg = bg_hl,   fg = fg,    bold = true },
-          buffer_visible        = { bg = bg,      fg = fg_dim },
-          close_button          = { bg = bg,      fg = fg_dim },
-          close_button_selected = { bg = bg_hl,   fg = fg },
-          indicator_selected    = { fg = blue,    bg = bg_hl },
-        },
+        highlights = function(defaults)
+          local inactive = vim.api.nvim_get_hl(0, { name = 'TabLine', link = false })
+          local active = vim.api.nvim_get_hl(0, { name = 'TabLineSel', link = false })
+          local fill = vim.api.nvim_get_hl(0, { name = 'TabLineFill', link = false }).bg
+          if not (inactive.bg and active.bg and fill) then return {} end
+
+          local function hex(color) return color and ('#%06x'):format(color) end
+          local background, selected, strip = hex(inactive.bg), hex(active.bg), hex(fill)
+          local highlights = {}
+          for name in pairs(defaults.highlights) do
+            highlights[name] = { bg = name:match('_selected$') and selected or background }
+          end
+          for _, name in ipairs { 'background', 'buffer_visible', 'tab', 'close_button', 'close_button_visible' } do
+            highlights[name].fg = hex(inactive.fg)
+          end
+          for _, name in ipairs { 'buffer_selected', 'tab_selected', 'close_button_selected' } do
+            highlights[name].fg = hex(active.fg)
+          end
+          highlights.fill.bg = strip
+          highlights.tab_close.bg = strip
+          highlights.trunc_marker.bg = strip
+          -- A thin divider sits on the strip, not on either adjacent tab.
+          for _, name in ipairs { 'separator', 'separator_visible', 'separator_selected', 'tab_separator', 'tab_separator_selected' } do
+            highlights[name] = { bg = strip, fg = selected }
+          end
+          return highlights
+        end,
       }
     end,
     keys = {

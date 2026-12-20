@@ -5,7 +5,7 @@ enable_overdrive = true
 enable_sounds = true
 
 [bar.default]
-background_opacity = 0.69999998435378075
+background_opacity = 0.6999999843537807
 contact_shadow = true
 end = [ "media", "tray", "notifications", "network", "bluetooth", "volume", "battery", "session" ]
 margin_ends = 5
@@ -29,7 +29,8 @@ show_dots = true
 behavior_order = [ "lock", "screen-off", "lock-and-suspend" ]
 
     [idle.behavior.lock]
-    action = "lock"
+    action = "command"
+    command = "/home/user/.local/bin/dotfiles-lock"
     enabled = true
     timeout = 3600.0
 
@@ -47,7 +48,13 @@ behavior_order = [ "lock", "screen-off", "lock-and-suspend" ]
 address = "Taubaté, Brazil"
 
 [lockscreen]
-wallpaper = "/home/user/Pictures/Wallpapers/Berserk.jpg"
+blur_intensity = 0.08
+blurred_desktop = false
+tint_color = "surface"
+tint_intensity = 0.22
+transition = [ "fade" ]
+transition_duration = 300.0
+wallpaper = "/usr/share/sddm/themes/silent-dotfiles-rei/backgrounds/asset.png"
 
 [lockscreen_widgets]
 enabled = true
@@ -89,6 +96,8 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
@@ -116,6 +125,8 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
@@ -143,6 +154,8 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
@@ -188,33 +201,35 @@ widget_order = [
 monitors = [ "DP-3" ]
 
 [shell]
+avatar_path = "/home/user/Pictures/thumb-1920-98381-nobg.png"
 settings_show_advanced = true
+settings_window_translucent = true
 
     [shell.panel]
     transparency_mode = "glass"
 
 [theme]
 builtin = "Noctalia"
-community_palette = "ADW"
+community_palette = "Catppuccin Macchiato Blue"
 mode = "dark"
 source = "wallpaper"
-wallpaper_scheme = "vibrant"
+wallpaper_scheme = "faithful"
 
     [theme.templates]
     builtin_ids = [ "btop", "gtk3", "gtk4", "hyprland", "qt" ]
-    community_ids = [ "neovim", "obsidian", "discord", "steam", "telegram", "yazi", "hyprtoolkit" ]
+    community_ids = [ "obsidian", "discord", "steam", "telegram", "yazi", "hyprtoolkit" ]
 
 [wallpaper]
 transition_on_startup = true
 
     [wallpaper.default]
-    path = "/home/user/Pictures/Wallpapers/Anime3.png"
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
     [wallpaper.last]
-    path = "/home/user/Pictures/Wallpapers/Anime3.png"
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
     [wallpaper.monitors.DP-3]
-    path = "/home/user/Pictures/Wallpapers/Anime3.png"
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
 [widget.media]
 art_size = 96

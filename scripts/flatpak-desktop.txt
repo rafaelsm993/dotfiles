@@ -4,6 +4,7 @@ org.blender.Blender
 com.bitwarden.desktop
 com.discordapp.Discord
 com.obsproject.Studio
+com.obsproject.Studio.Plugin.OBSVkCapture
 md.obsidian.Obsidian
 com.spotify.Client
 org.mozilla.thunderbird_esr

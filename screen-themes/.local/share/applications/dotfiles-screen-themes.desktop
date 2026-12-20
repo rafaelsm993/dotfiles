@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Login & Lock Themes
+Comment=Choose anime artwork for login and locking, or edit the native lock layout
+Exec=sh -c "exec \\"\\$HOME/.local/bin/dotfiles-screen-theme\\" pick"
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;
+Keywords=anime;login;lock;theme;SDDM;Noctalia;

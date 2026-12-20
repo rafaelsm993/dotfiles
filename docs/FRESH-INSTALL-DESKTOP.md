@@ -45,6 +45,20 @@ cd ~/Projects/dotfiles
 
 ---
 
+## Desktop app policy
+
+The desktop profile includes a `prune` phase: Micro and `cachyos-micro-settings`,
+Alacritty, Firefox, Meld and Shelly are removed with normal `pacman -R` (no recursive
+dependency pruning). App profiles and personal data are retained. To preview just
+this phase, run `./bootstrap.fish --profile desktop --only prune --dry-run`; remove
+`--dry-run` to apply it. A new reverse dependency aborts removal without uninstalling
+parent desktop/kernel-manager packages. Already-absent apps are skipped.
+
+Kitty, Swash and Text Editor remain required by `cachyos-hypr-noctalia`; Sched-ext
+Manager remains required by `cachyos-kernel-manager`. Text Editor remains the
+text/plain default and the scheduler service is not changed. These are deliberate
+dependency blockers, not claims that all nine requested apps were removed.
+
 ## Step 3 — Preview the bootstrap
 
 ```sh
@@ -74,6 +88,26 @@ Expected ending:
 ```
 
 ---
+
+## Login and lock themes (separate boot-activation checkpoint)
+
+The desktop bootstrap installs **Login & Lock Themes**, anime-first SilentSDDM assets,
+and native Noctalia visual defaults. Ordinary bootstrap does **not** replace the enabled
+display manager. Open the launcher entry to choose Anime Sea, Moon Wreck or Berserk;
+existing **Super+Escape** locking remains native Noctalia.
+
+After verifying a working TTY, test-mode visuals and VM recovery, explicitly opt in:
+
+```sh
+./bootstrap.fish --profile desktop --only loginactivate
+```
+
+This selects SDDM for the next boot only; it never stops/restarts the current session.
+On a fresh installation the opt-in can also be included with
+`./bootstrap.fish --profile desktop --with loginactivate`. Choose **Hyprland
+(uwsm-managed)** at the new greeter. Do not reboot or test authentication until ready.
+See [Login & Lock Themes](LOGIN-AND-LOCK.md) for prerequisites, native-state precedence,
+monitor/layout adjustment and TTY rollback. Keep greetd/noctalia-greeter installed.
 
 ## Step 5 — Log out and back in
 
@@ -105,6 +139,13 @@ Then here:
 ./bootstrap.fish --only hermes
 hermes --resume <session-id>     # optional: continue a session from the old machine
 ```
+
+The Hermes phase sets the classic CLI as the default for normal launch and resume. The TUI
+remains opt-in with `hermes --tui`. A fresh Hermes install
+without a backup still needs provider sign-in. The desktop stow phase installs the terminal/editor
+settings and Noctalia's Hyprland palette export is enabled on login. WezTerm, Herdr, Neovim, Hermes and
+Yazi follow the Noctalia palette automatically and use Tokyo Night when the shell is not running; no
+shortcut, skin or template setup is required (`integrations/theme/README.md`).
 
 The zip contains every key and login. Keep `/mnt/FILES/Backups/hermes` private. Don't run the Hermes
 gateway on two machines at once (cron jobs and bots would run twice).

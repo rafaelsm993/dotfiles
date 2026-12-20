@@ -40,16 +40,6 @@ return {
   {
     'neovim/nvim-lspconfig',
     optional = true,
-    dependencies = {
-      {
-        'WhoIsSethDaniel/mason-tool-installer.nvim',
-        optional = true,
-        opts = function(_, opts)
-          opts.ensure_installed = opts.ensure_installed or {}
-          vim.list_extend(opts.ensure_installed, { 'apex-language-server' })
-        end,
-      },
-    },
     init = function()
       local jar = vim.fn.stdpath 'data' .. '/mason/share/apex-language-server/apex-jorje-lsp.jar'
       local java = (vim.env.JAVA_HOME and (vim.env.JAVA_HOME .. '/bin/java')) or 'java'

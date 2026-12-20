@@ -12,15 +12,13 @@ bind -M insert ctrl-e end-of-line
 # CachyOS-specific config (skip on other distros)
 if test -f /usr/share/cachyos-fish-config/cachyos-config.fish
     source /usr/share/cachyos-fish-config/cachyos-config.fish
+    # CachyOS greets with fastfetch; keep that, with a cycling anime logo.
+    function fish_greeting
+        dotfiles_fastfetch
+    end
 else
     fish_add_path ~/.local/bin ~/bin
 end
-
-# overwrite greeting
-# potentially disabling fastfetch
-#function fish_greeting
-#    # smth smth
-#end
 
 if command -q mise
     mise activate fish | source

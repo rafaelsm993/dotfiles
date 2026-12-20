@@ -1,2 +1,3 @@
 # desktop-file|mime types (space separated), applied with xdg-mime.
 vivaldi-stable.desktop|x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml
+vlc.desktop|video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo video/mpeg video/ogg video/x-flv video/3gpp video/x-ms-wmv video/mp2t audio/mpeg audio/mp4 audio/flac audio/ogg audio/x-wav audio/aac audio/x-m4a audio/x-vorbis+ogg audio/x-matroska audio/webm application/ogg

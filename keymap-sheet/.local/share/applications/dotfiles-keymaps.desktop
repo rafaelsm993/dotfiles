@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Developer Keymap Sheet
+Comment=Search shortcuts and adjust keyboard, theme and transparency settings
+Exec=sh -c "exec \\"\\$HOME/.local/bin/dotfiles-keymaps\\""
+Icon=dotfiles-keymaps
+Terminal=false
+Categories=Development;
+Keywords=shortcuts;keybindings;settings;keymaps;Neovim;Hermes;Herdr;Yazi;
+StartupNotify=false

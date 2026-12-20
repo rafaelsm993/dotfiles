@@ -3,27 +3,27 @@
   "blocks": [
     {
       "alignment": "left",
-      "leading_diamond": "<#7eb8da>\u250f</>",
+      "leading_diamond": "<p:frame>\u250f</>",
       "segments": [
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "options": {
             "time_format": "01/02/2006 @ 3:04:05 PM MST"
           },
           "style": "diamond",
-          "template": "[<#ffffff>\uf073</> {{ .CurrentDate | date .Format }}]",
+          "template": "[<p:icon>\uf073</> {{ .CurrentDate | date .Format }}]",
           "type": "time"
         },
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "style": "plain",
-          "template": "[<#ffffff>\ueb99</> {{ .UserName }} :: <#ffffff>\uf108</> {{ .HostName }}]",
+          "template": "[<p:icon>\ueb99</> {{ .UserName }} :: <p:icon>\uf108</> {{ .HostName }}]",
           "type": "session"
         },
         {
-          "foreground": "#be9ddf",
+          "foreground": "p:info",
           "style": "diamond",
-          "template": "[<#ffffff>\ue266</> RAM: {{ (div ((sub .PhysicalTotalMemory .PhysicalAvailableMemory)|float64) 1073741824.0) }}/{{ (div .PhysicalTotalMemory 1073741824.0) }}GB]",
+          "template": "[<p:icon>\ue266</> RAM: {{ (div ((sub .PhysicalTotalMemory .PhysicalAvailableMemory)|float64) 1073741824.0) }}/{{ (div .PhysicalTotalMemory 1073741824.0) }}GB]",
           "type": "sysinfo"
         },
         {
@@ -34,22 +34,22 @@
             "{{if eq \"Full\" .State.String}}#4caf50{{end}}"
           ],
           "options": {
-            "charged_icon": "<#ffffff>\ue22f</> ",
+            "charged_icon": "<p:icon>\ue22f</> ",
             "charging_icon": "\ueb2d ",
-            "discharging_icon": "<#ffff00>\uf244</> "
+            "discharging_icon": "<p:highlight>\uf244</> "
           },
           "style": "plain",
           "template": "[{{ if not .Error }}{{ .Icon }}{{ .Percentage }}{{ end }}{{ .Error }}\uf295]",
           "type": "battery"
         },
         {
-          "foreground": "#be9ddf",
+          "foreground": "p:info",
           "options": {
             "style": "dallas",
             "threshold": 0
           },
           "style": "diamond",
-          "template": "[<#ffffff>\uf252</> {{ .FormattedMs }}s]",
+          "template": "[<p:icon>\uf252</> {{ .FormattedMs }}s]",
           "type": "executiontime"
         }
       ],
@@ -58,42 +58,42 @@
     {
       "alignment": "left",
       "newline": true,
-      "leading_diamond": "<#7eb8da>\u2523</>",
+      "leading_diamond": "<p:frame>\u2523</>",
       "segments": [
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "style": "diamond",
-          "template": "[<#ffffff>\uebd8</> Subscription: <#ffff00>{{ .Name }}</>]",
+          "template": "[<p:icon>\uebd8</> Subscription: <p:highlight>{{ .Name }}</>]",
           "type": "az"
         },
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "style": "diamond",
-          "template": "[<#ffffff>\uebd8</> Azure Developer CLI Environment: <#ffff00>{{ .DefaultEnvironment  }}</> :: <#ffff00>{{ .Version }}</>]",
+          "template": "[<p:icon>\uebd8</> Azure Developer CLI Environment: <p:highlight>{{ .DefaultEnvironment  }}</> :: <p:highlight>{{ .Version }}</>]",
           "type": "azd"
         },
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "style": "diamond",
-          "template": "[<#ffffff>\uf270</> <#ffff00>{{ .Profile }}</>{{if .Region}}@<#ffff00>{{ .Region }}</>{{ end }}]",
+          "template": "[<p:icon>\uf270</> <p:highlight>{{ .Profile }}</>{{if .Region}}@<p:highlight>{{ .Region }}</>{{ end }}]",
           "type": "aws"
         },
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "style": "diamond",
-          "template": "[<#ffffff>\uf1a0</> <#ffff00>{{ .Project }}</> :: <#ffff00>{{.Account}}</>]",
+          "template": "[<p:icon>\uf1a0</> <p:highlight>{{ .Project }}</> :: <p:highlight>{{.Account}}</>]",
           "type": "gcp"
         },
         {
-          "foreground": "#ffa5d8",
+          "foreground": "p:vcs",
           "style": "diamond",
-          "template": "[<#ffffff>\udb84\udcfe</> <#ffff00>{{.Context}}</>{{if .Namespace}} :: <#ffff00>{{.Namespace}}</>{{end}}]",
+          "template": "[<p:icon>\udb84\udcfe</> <p:highlight>{{.Context}}</>{{if .Namespace}} :: <p:highlight>{{.Namespace}}</>{{end}}]",
           "type": "kubectl"
         },
         {
-          "foreground": "#ffa5d8",
+          "foreground": "p:vcs",
           "style": "diamond",
-          "template": "[{{ if .Error }}{{ .Error }}{{ else }}{{ if .Name }}<#ffffff>\uf487</> {{ .Name }}{{ end }}{{ if .Target }} {{ .Target }}{{ end }}{{ end }}]",
+          "template": "[{{ if .Error }}{{ .Error }}{{ else }}{{ if .Name }}<p:icon>\uf487</> {{ .Name }}{{ end }}{{ if .Target }} {{ .Target }}{{ end }}{{ end }}]",
           "type": "project"
         }
       ],
@@ -102,25 +102,25 @@
     {
       "alignment": "left",
       "newline": true,
-      "leading_diamond": "<#7eb8da>\u2523</>",
+      "leading_diamond": "<p:frame>\u2523</>",
       "segments": [
         {
-          "foreground": "#7eb8da",
+          "foreground": "p:frame",
           "options": {
             "style": "full"
           },
           "style": "diamond",
-          "template": "[<#ffffff>\uf115</> <#98bfad>{{ .Path }}</>]",
+          "template": "[<p:icon>\uf115</> <p:path>{{ .Path }}</>]",
           "type": "path"
         },
         {
-          "foreground": "#ffa5d8",
+          "foreground": "p:vcs",
           "options": {
             "fetch_status": true,
             "fetch_upstream_icon": true
           },
           "style": "plain",
-          "template": "[<#ffffff>{{ .UpstreamIcon }} </>{{ .HEAD }}{{if .BranchStatus }} {{ .BranchStatus }}{{ end }}{{ if .Working.Changed }} <#ffffff>\uf044</> {{ .Working.String }}{{ end }}{{ if and (.Working.Changed) (.Staging.Changed) }} |{{ end }}{{ if .Staging.Changed }} <#ffffff>\uf046</> {{ .Staging.String }}{{ end }}{{ if gt .StashCount 0 }} <#ffffff>\ueb4b</> {{ .StashCount }}{{ end }}]",
+          "template": "[<p:icon>{{ .UpstreamIcon }} </>{{ .HEAD }}{{if .BranchStatus }} {{ .BranchStatus }}{{ end }}{{ if .Working.Changed }} <p:icon>\uf044</> {{ .Working.String }}{{ end }}{{ if and (.Working.Changed) (.Staging.Changed) }} |{{ end }}{{ if .Staging.Changed }} <p:icon>\uf046</> {{ .Staging.String }}{{ end }}{{ if gt .StashCount 0 }} <p:icon>\ueb4b</> {{ .StashCount }}{{ end }}]",
           "type": "git"
         }
       ],
@@ -129,17 +129,17 @@
     {
       "alignment": "left",
       "newline": true,
-      "leading_diamond": "<#7eb8da>\u2514\u2500</>",
+      "leading_diamond": "<p:frame>\u2514\u2500</>",
       "segments": [
         {
           "style": "diamond",
-            "template": "<#ffff00>[#]</>",
+          "template": "<p:highlight>[#]</>",
           "type": "root"
         },
         {
-          "foreground": "#ffa5d8",
+          "foreground": "p:vcs",
           "style": "diamond",
-          "template": "[<#ffffff>\uea6c</> Error, check your command]",
+          "template": "[<p:icon>\uea6c</> Error, check your command]",
           "type": "status"
         },
         {
@@ -162,7 +162,16 @@
   },
   "error_line": {
     "background": "transparent",
-    "template": "<#ff0000>\uea87</> "
+    "template": "<p:error>\uea87</> "
   },
-  "version": 4
+  "version": 4,
+  "palette": {
+    "frame": "{{ if .Env.DOTFILES_PROMPT_FRAME }}{{ .Env.DOTFILES_PROMPT_FRAME }}{{ else }}#7aa2f7{{ end }}",
+    "info": "{{ if .Env.DOTFILES_PROMPT_INFO }}{{ .Env.DOTFILES_PROMPT_INFO }}{{ else }}#bb9af7{{ end }}",
+    "vcs": "{{ if .Env.DOTFILES_PROMPT_VCS }}{{ .Env.DOTFILES_PROMPT_VCS }}{{ else }}#7dcfff{{ end }}",
+    "path": "{{ if .Env.DOTFILES_PROMPT_PATH }}{{ .Env.DOTFILES_PROMPT_PATH }}{{ else }}#9ece6a{{ end }}",
+    "icon": "{{ if .Env.DOTFILES_PROMPT_ICON }}{{ .Env.DOTFILES_PROMPT_ICON }}{{ else }}#c0caf5{{ end }}",
+    "highlight": "{{ if .Env.DOTFILES_PROMPT_HIGHLIGHT }}{{ .Env.DOTFILES_PROMPT_HIGHLIGHT }}{{ else }}#e0af68{{ end }}",
+    "error": "{{ if .Env.DOTFILES_PROMPT_ERROR }}{{ .Env.DOTFILES_PROMPT_ERROR }}{{ else }}#f7768e{{ end }}"
+  }
 }

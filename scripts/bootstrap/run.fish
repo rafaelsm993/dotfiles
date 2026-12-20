@@ -1,0 +1,40 @@
+function bootstrap_run
+    preflight; or return 1
+
+    set -g FAILED_PHASES
+    for p in $PHASES
+        if should_run $p
+            if not phase_$p
+                log_error "phase '$p' failed"
+                set -a FAILED_PHASES $p
+            end
+        else if is_opted_out $p
+            log_skip "phase '$p' (opt-in: add --with $p)"
+        else
+            log_skip "phase '$p' (filtered out)"
+        end
+    end
+
+    echo
+    if test (count $FAILED_PHASES) -gt 0
+        log_error "Bootstrap finished with failures: $FAILED_PHASES"
+    else
+        log_info "Bootstrap complete."
+    end
+
+    log_warn "Next steps (manual):"
+    if test $PROFILE = wsl
+        echo "  - Run 'wsl --shutdown' from Windows if /etc/wsl.conf changed"
+    end
+    echo "  - Restart your terminal (or log out/in) to pick up fish, mise and new groups"
+    echo "  - Authenticate Salesforce orgs:  sf org login web --alias DEV"
+    echo "  - Set your git identity if unset: git config --global user.email you@example.com"
+    if test $PROFILE = desktop
+        echo "  - Projects: gh auth login && gh auth setup-git, then ./bootstrap.fish --only projects"
+        echo "  - tauri-app: copy .env.example to .env and fill TMDB_API_KEY / RAWG_API_KEY"
+        echo "  - Android (optional): open Android Studio once to install the SDK into ~/Android/Sdk"
+        echo "  - Hermes: put a 'hermes backup' zip in /mnt/FILES/Backups/hermes, then ./bootstrap.fish --only hermes"
+    end
+
+    test (count $FAILED_PHASES) -eq 0
+end

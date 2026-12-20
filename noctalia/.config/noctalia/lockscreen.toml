@@ -1,0 +1,9 @@
+# Native Noctalia 5.7 lock visuals. Authentication policy stays in its existing owner.
+[lockscreen]
+wallpaper = "/usr/share/sddm/themes/silent-dotfiles-anime-sea/backgrounds/asset.png"
+blurred_desktop = false
+blur_intensity = 0.08
+tint_intensity = 0.22
+tint_color = "surface"
+transition = ["fade"]
+transition_duration = 300.0

@@ -1,0 +1,337 @@
+[
+  {
+    "description": "vim.lsp.buf.signature_help()",
+    "key": "<C-S>",
+    "mode": "i"
+  },
+  {
+    "description": ":help i_CTRL-U-default",
+    "key": "<C-U>",
+    "mode": "i"
+  },
+  {
+    "description": ":help i_CTRL-W-default",
+    "key": "<C-W>",
+    "mode": "i"
+  },
+  {
+    "description": "[ ] Find existing buffers",
+    "key": "  ",
+    "mode": "n"
+  },
+  {
+    "description": "Open yazi at the current file",
+    "key": " -",
+    "mode": "n"
+  },
+  {
+    "description": "[/] Fuzzily search in current buffer",
+    "key": " /",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: diff file vs org",
+    "key": " F=",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [D]eploy project",
+    "key": " FD",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [P]review retrieve",
+    "key": " FP",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [R]etrieve project",
+    "key": " FR",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: run [a]nonymous Apex file",
+    "key": " Fa",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [d]eploy file/bundle",
+    "key": " Fd",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [l]ogin / re-authenticate org",
+    "key": " Fl",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: select [o]rg",
+    "key": " Fo",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [p]review deploy",
+    "key": " Fp",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: [r]etrieve file/bundle",
+    "key": " Fr",
+    "mode": "n"
+  },
+  {
+    "description": "[F]orce: generate Apex [t]ags",
+    "key": " Ft",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: go to 1",
+    "key": " b1",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: go to 2",
+    "key": " b2",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: go to 3",
+    "key": " b3",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: go to 4",
+    "key": " b4",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: go to 5",
+    "key": " b5",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: close others",
+    "key": " bX",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: pin/unpin",
+    "key": " bp",
+    "mode": "n"
+  },
+  {
+    "description": "[B]uffer: close",
+    "key": " bx",
+    "mode": "n"
+  },
+  {
+    "description": "Open the file manager in nvim's working directory",
+    "key": " cw",
+    "mode": "n"
+  },
+  {
+    "description": "[D]ata[b]ase: toggle UI",
+    "key": " db",
+    "mode": "n"
+  },
+  {
+    "description": "[F]ormat buffer",
+    "key": " f",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: diff vs last commit",
+    "key": " gD",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: repo history",
+    "key": " gH",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: LazyGit log (current file)",
+    "key": " gL",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: diff working tree",
+    "key": " gd",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: LazyGit current file",
+    "key": " gf",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: open LazyGit",
+    "key": " gg",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: file history",
+    "key": " gh",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: LazyGit log (repo)",
+    "key": " gl",
+    "mode": "n"
+  },
+  {
+    "description": "[G]it: close diff view",
+    "key": " gx",
+    "mode": "n"
+  },
+  {
+    "description": "Multicursor: add all matches",
+    "key": " n",
+    "mode": "n"
+  },
+  {
+    "description": "Open diagnostic [Q]uickfix list",
+    "key": " q",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch Recent Files (\".\" for repeat)",
+    "key": " s.",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [/] in Open Files",
+    "key": " s/",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [C]ommands",
+    "key": " sc",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [D]iagnostics",
+    "key": " sd",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [F]iles",
+    "key": " sf",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch by [G]rep",
+    "key": " sg",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [H]elp",
+    "key": " sh",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [K]eymaps",
+    "key": " sk",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [N]eovim files",
+    "key": " sn",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [R]esume",
+    "key": " sr",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch [S]elect Telescope",
+    "key": " ss",
+    "mode": "n"
+  },
+  {
+    "description": "[S]earch current [W]ord",
+    "key": " sw",
+    "mode": "n"
+  },
+  {
+    "description": "[U]I: [T]oggle Neovim transparency",
+    "key": " uT",
+    "mode": "n"
+  },
+  {
+    "description": "[U]I: Toggle [N]octalia palette",
+    "key": " un",
+    "mode": "n"
+  },
+  {
+    "description": "Move focus to the left window",
+    "key": "<C-H>",
+    "mode": "n"
+  },
+  {
+    "description": "Move focus to the lower window",
+    "key": "<C-J>",
+    "mode": "n"
+  },
+  {
+    "description": "Move focus to the upper window",
+    "key": "<C-K>",
+    "mode": "n"
+  },
+  {
+    "description": "Move focus to the right window",
+    "key": "<C-L>",
+    "mode": "n"
+  },
+  {
+    "description": "Multicursor: add next match",
+    "key": "<C-N>",
+    "mode": "n"
+  },
+  {
+    "description": "Resume the last yazi session",
+    "key": "<C-Up>",
+    "mode": "n"
+  },
+  {
+    "description": "Show diagnostics under the cursor",
+    "key": "<C-W><C-D>",
+    "mode": "n"
+  },
+  {
+    "description": "Show diagnostics under the cursor",
+    "key": "<C-W>d",
+    "mode": "n"
+  },
+  {
+    "description": "Open yazi at the current file",
+    "key": " -",
+    "mode": "x"
+  },
+  {
+    "description": "[F]orce: run [a]nonymous Apex selection",
+    "key": " Fa",
+    "mode": "x"
+  },
+  {
+    "description": "[F]ormat buffer",
+    "key": " f",
+    "mode": "x"
+  },
+  {
+    "description": "Multicursor: add all matches",
+    "key": " n",
+    "mode": "x"
+  },
+  {
+    "description": "[S]earch current [W]ord",
+    "key": " sw",
+    "mode": "x"
+  },
+  {
+    "description": "Multicursor: add next match",
+    "key": "<C-N>",
+    "mode": "x"
+  }
+]

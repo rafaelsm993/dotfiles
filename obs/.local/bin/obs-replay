@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""obs-replay — OBS controls for Hyprland keybinds (OBS has no global hotkeys on Wayland).
+
+usage: obs-replay record   toggle recording                         (Shift+Alt+F1)
+       obs-replay replay   save the last 20 s as "Instant Replay …"  (Shift+Alt+F2)
+       obs-replay setup    create the "Gameplay" scene (game window only) if missing
+"""
+import base64
+import fcntl
+import hashlib
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+CONFIG_ROOT = Path.home() / '.var/app/com.obsproject.Studio/config/obs-studio'
+GAMEPLAY, GAME_SOURCE, GAME_KIND = 'Gameplay', 'Game Capture', 'vkcapture-source'
+REPLAY_PREFIX, RECORDING_PREFIX = 'Instant Replay', 'Recording'
+GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+
+
+class ObsError(RuntimeError):
+    """Anything that should end as a desktop notification instead of a traceback."""
+
+
+class ObsSocket:
+    """Minimal obs-websocket 5 client: RFC 6455 text frames, JSON encoding, no dependencies."""
+
+    def __init__(self, port, password, timeout=5.0):
+        self.sock = socket.create_connection(('127.0.0.1', port), timeout=timeout)
+        try:
+            self._handshake()
+            self._identify(password)
+        except BaseException:
+            self.sock.close()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        self.sock.close()
+
+    def call(self, request_type, data=None):
+        request_id = uuid.uuid4().hex
+        self._send({'op': 6, 'd': {'requestType': request_type, 'requestId': request_id, 'requestData': data or {}}})
+        while True:
+            message = self._receive()
+            if message.get('op') == 7 and message['d'].get('requestId') == request_id:
+                break
+        status = message['d']['requestStatus']
+        if not status['result']:
+            raise ObsError(f"{request_type} failed ({status['code']}): {status.get('comment', '')}")
+        return message['d'].get('responseData') or {}
+
+    def _read(self, n):
+        data = b''
+        while len(data) < n:
+            chunk = self.sock.recv(n - len(data))
+            if not chunk:
+                raise ObsError('OBS closed the connection')
+            data += chunk
+        return data
+
+    def _handshake(self):
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((
+            'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+            f'Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n'
+            'Sec-WebSocket-Protocol: obswebsocket.json\r\n\r\n').encode())
+        head = b''
+        while b'\r\n\r\n' not in head:
+            head += self._read(1)
+        lines = head.decode('latin-1').split('\r\n')
+        if lines[0].split()[1:2] != ['101']:
+            raise ObsError('OBS refused the websocket upgrade: ' + lines[0])
+        headers = {k.strip().lower(): v.strip() for k, _, v in (line.partition(':') for line in lines[1:] if line)}
+        expected = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+        if headers.get('sec-websocket-accept') != expected:
+            raise ObsError('OBS sent a bad websocket accept key')
+
+    def _identify(self, password):
+        auth = self._receive()['d'].get('authentication')
+        identify = {'rpcVersion': 1, 'eventSubscriptions': 0}
+        if auth:
+            if not password:
+                raise ObsError('OBS requires a websocket password; run ./bootstrap.fish --profile desktop --only obs')
+            identify['authentication'] = _b64sha(_b64sha(password + auth['salt']) + auth['challenge'])
+        self._send({'op': 1, 'd': identify})
+        if self._receive().get('op') != 2:
+            raise ObsError('OBS did not accept the identification')
+
+    def _write(self, opcode, data):
+        n = len(data)
+        if n < 126:
+            head = bytes([0x80 | opcode, 0x80 | n])
+        elif n < 65536:
+            head = bytes([0x80 | opcode, 0x80 | 126]) + struct.pack('!H', n)
+        else:
+            head = bytes([0x80 | opcode, 0x80 | 127]) + struct.pack('!Q', n)
+        mask = os.urandom(4)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _send(self, payload):
+        self._write(0x1, json.dumps(payload).encode())
+
+    def _receive(self):
+        parts = []
+        while True:
+            b0, b1 = self._read(2)
+            n = b1 & 0x7F
+            if n == 126:
+                n = struct.unpack('!H', self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack('!Q', self._read(8))[0]
+            mask = self._read(4) if b1 & 0x80 else None
+            data = self._read(n)
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            opcode = b0 & 0x0F
+            if opcode == 0x8:
+                code = struct.unpack('!H', data[:2])[0] if len(data) >= 2 else 0
+                raise ObsError(f'OBS closed the connection ({code}); wrong websocket password?')
+            if opcode == 0x9:
+                self._write(0xA, data)
+                continue
+            if opcode == 0xA:
+                continue
+            parts.append(data)
+            if b0 & 0x80:
+                return json.loads(b''.join(parts))
+
+
+def _b64sha(text):
+    return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
+
+
+def websocket_config(root=None):
+    path = Path(root or CONFIG_ROOT) / 'plugin_config/obs-websocket/config.json'
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        raise ObsError(f'No obs-websocket config at {path}; run ./bootstrap.fish --profile desktop --only obs') from None
+    if not data.get('server_enabled'):
+        raise ObsError('OBS websocket is disabled; close OBS and run ./bootstrap.fish --profile desktop --only obs')
+    password = data.get('server_password', '') if data.get('auth_required', True) else ''
+    return int(data.get('server_port', 4455)), password
+
+
+def connect(root=None, timeout=5.0):
+    port, password = websocket_config(root)
+    try:
+        return ObsSocket(port, password, timeout)
+    except OSError as error:
+        raise ObsError(f'OBS is not running (nothing on websocket port {port})') from error
+
+
+def notify(message, urgent=False):
+    print(message)
+    try:
+        subprocess.run(['notify-send', '-a', 'OBS', '-u', 'critical' if urgent else 'normal', 'OBS', message],
+                       check=False, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def wait_for(check, poll, timeout, failure):
+    """Poll `check` until it returns something truthy; raise ObsError(failure) on timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = check()
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            raise ObsError(failure)
+        time.sleep(poll)
+
+
+def record(obs):
+    active = obs.call('ToggleRecord').get('outputActive')
+    notify('Recording started' if active else 'Recording stopped')
+
+
+def ensure_gameplay(obs):
+    """Create the Gameplay scene (only the hooked game window, letterboxed) and select it. True if created."""
+    if GAMEPLAY in {scene['sceneName'] for scene in obs.call('GetSceneList')['scenes']}:
+        return False
+    if GAME_KIND not in obs.call('GetInputKindList')['inputKinds']:
+        raise ObsError('Game Capture plugin (obs-vkcapture) missing; run ./bootstrap.fish --profile desktop --only flatpak')
+    inputs = {item['inputName'] for item in obs.call('GetInputList')['inputs']}
+    video = obs.call('GetVideoSettings')
+    obs.call('CreateScene', {'sceneName': GAMEPLAY})
+    if GAME_SOURCE in inputs:  # the input survived a deleted scene: reuse it
+        item = obs.call('CreateSceneItem', {'sceneName': GAMEPLAY, 'sourceName': GAME_SOURCE})['sceneItemId']
+    else:
+        item = obs.call('CreateInput', {'sceneName': GAMEPLAY, 'inputName': GAME_SOURCE, 'inputKind': GAME_KIND,
+                                        'inputSettings': {}})['sceneItemId']
+    obs.call('SetSceneItemTransform', {'sceneName': GAMEPLAY, 'sceneItemId': item, 'sceneItemTransform': {
+        'boundsType': 'OBS_BOUNDS_SCALE_INNER', 'boundsAlignment': 0, 'alignment': 0,
+        'boundsWidth': video['baseWidth'], 'boundsHeight': video['baseHeight'],
+        'positionX': video['baseWidth'] / 2, 'positionY': video['baseHeight'] / 2}})
+    obs.call('SetCurrentProgramScene', {'sceneName': GAMEPLAY})  # recordings and replays capture the program scene
+    return True
+
+
+def tidy_replay_name(path):
+    """OBS names replays '<replay prefix> <filename format>'; drop the recording label from the middle."""
+    path = Path(path)
+    doubled = f'{REPLAY_PREFIX} {RECORDING_PREFIX} '
+    if not path.name.startswith(doubled):
+        return path
+    target = path.with_name(REPLAY_PREFIX + ' ' + path.name[len(doubled):])
+    if target.exists():
+        return path
+    try:
+        path.rename(target)
+    except OSError:
+        return path
+    return target
+
+
+def last_replay(obs):
+    try:
+        return obs.call('GetLastReplayBufferReplay').get('savedReplayPath')
+    except ObsError:  # nothing saved yet in this OBS session
+        return None
+
+
+def replay(obs, poll=0.1, timeout=10.0):
+    """Save the last 20 s of the replay buffer as an 'Instant Replay …' clip. No scene switch."""
+    if not obs.call('GetReplayBufferStatus')['outputActive']:
+        obs.call('StartReplayBuffer')
+        notify('Replay buffer started — instant replays are available once it has filled (20 s)')
+        return None
+    before = last_replay(obs)
+    obs.call('SaveReplayBuffer')
+
+    def saved():
+        path = last_replay(obs)
+        return path if path and path != before else None
+
+    path = tidy_replay_name(wait_for(saved, poll, timeout, 'OBS did not write the instant replay in time'))
+    notify('Instant replay saved: ' + path.name)
+    return str(path)
+
+
+def setup(obs):
+    ensure_gameplay(obs)
+    notify('OBS scene ready: Gameplay (game window only)')
+
+
+def single_flight(command):
+    """One run per command at a time: a key held or mashed does not queue saves."""
+    handle = open(Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / f'obs-replay-{command}.lock', 'w')
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    commands = {'record': record, 'replay': replay, 'setup': setup}
+    if len(argv) != 1 or argv[0] not in commands:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    lock = single_flight(argv[0])
+    if lock is None:
+        return 1
+    try:
+        with connect() as obs:
+            commands[argv[0]](obs)
+        return 0
+    except ObsError as error:
+        notify(str(error), urgent=True)
+        return 1
+    finally:
+        lock.close()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

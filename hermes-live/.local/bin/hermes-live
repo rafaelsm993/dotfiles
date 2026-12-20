@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""hermes-live: Hermes' classic CLI that repaints when its skin changes.
+
+The classic CLI only repaints on `/skin <name>`; the TUI has the live repaint
+but not every classic command. This runs the unchanged Hermes CLI through its
+documented extension seam (a HermesCLI subclass, see Hermes'
+developer-guide/extending-the-cli.md) and adds a watcher: when display.skin or
+the active skin's file changes (theme-sync.py rewrites it when the Noctalia
+palette changes), it does exactly what /skin does.
+
+Arguments are Hermes' own (`hermes-live -p trismegistus --continue`). If this
+Hermes no longer has the pieces used here, it runs the normal `hermes`.
+"""
+
+import os
+import re
+import sys
+import threading
+from pathlib import Path
+
+HERMES_ROOT = Path(os.environ.get('HERMES_AGENT_DIR', Path.home() / '.hermes/hermes-agent'))
+LAUNCHER = HERMES_ROOT / '.hermes/bin/hermes'
+POLL_SECONDS = 1.0
+DEBUG_LOG = os.environ.get('DOTFILES_HERMES_LIVE_LOG')
+
+
+def debug(*parts):
+    if DEBUG_LOG:
+        with open(DEBUG_LOG, 'a') as log:
+            print(*parts, file=log)
+
+
+class SkinWatcher:
+    """Repaints once per change of (configured skin, skin file mtime)."""
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.seen = self.signature()
+
+    def signature(self):
+        try:
+            name = self.engine.configured()
+            path = self.engine.skin_file(name)
+            return name, path.stat().st_mtime_ns if path.is_file() else None
+        except Exception as error:
+            debug('signature failed:', repr(error))
+            return None
+
+    def check(self):
+        current = self.signature()
+        if current is None or current == self.seen:
+            return False
+        self.seen = current
+        debug('skin changed:', current)
+        try:
+            self.engine.set_active_skin(current[0])
+            self.engine.reset_accent()
+            return bool(self.engine.repaint())
+        except Exception as error:
+            debug('repaint failed:', repr(error))
+            return False
+
+
+    def sync_on_start(self):
+        """Apply the configured skin when startup left a different one active."""
+        try:
+            name = self.engine.configured()
+            if self.engine.active() == name:
+                return False
+            self.engine.set_active_skin(name)
+            self.engine.reset_accent()
+            self.engine.repaint()
+            debug('startup skin corrected:', name)
+            return True
+        except Exception as error:
+            debug('startup sync failed:', repr(error))
+            return False
+
+def hermes_engine(cli_instance):
+    """Hermes' own functions, wrapped in the shape SkinWatcher uses."""
+    from types import SimpleNamespace
+
+    from hermes_cli import skin_engine
+    from hermes_cli.config import load_config_readonly
+    from hermes_cli.cli_render import _ACCENT
+
+    def repaint():
+        app = getattr(cli_instance, '_app', None)
+        loop = getattr(app, 'loop', None)
+        if loop is None:
+            return cli_instance._apply_tui_skin_style()
+        loop.call_soon_threadsafe(cli_instance._apply_tui_skin_style)
+        return True
+
+    return SimpleNamespace(
+        active=skin_engine.get_active_skin_name,
+        configured=lambda: skin_engine.configured_skin_name(load_config_readonly()),
+        skin_file=lambda name: skin_engine._skins_dir() / f'{name}.yaml',
+        set_active_skin=skin_engine.set_active_skin,
+        reset_accent=_ACCENT.reset,
+        repaint=repaint,
+    )
+
+
+def install():
+    """Swap in the watching CLI class; False if this Hermes lacks the seam."""
+    import cli
+
+    base = cli.HermesCLI
+    if not all(hasattr(base, name) for name in ('_get_extra_tui_widgets', '_apply_tui_skin_style')):
+        return False
+
+    class LiveSkinCLI(base):
+        def _get_extra_tui_widgets(self):
+            if not getattr(self, '_dotfiles_skin_watcher', None):
+                watcher = self._dotfiles_skin_watcher = SkinWatcher(hermes_engine(self))
+                watcher.sync_on_start()
+                stop = threading.Event()
+
+                def loop():
+                    while not stop.wait(POLL_SECONDS):
+                        watcher.check()
+
+                threading.Thread(target=loop, name='dotfiles-skin-watcher', daemon=True).start()
+                debug('watching', watcher.seen)
+            return super()._get_extra_tui_widgets()
+
+    cli.HermesCLI = LiveSkinCLI
+    return True
+
+
+def prepare_hermes():
+    """Hermes' main(), set up like its launcher (.hermes/bin/hermes) after the
+    update-recovery preamble, with the watching CLI installed."""
+    sys.path.insert(0, str(HERMES_ROOT))
+    sys._hermes_pin_default_home = True
+    import hermes_bootstrap  # noqa: F401
+
+    if not os.environ.get('HERMES_HOME'):
+        from hermes_constants import get_default_hermes_root
+
+        os.environ['HERMES_HOME'] = str(get_default_hermes_root())
+    # Importing hermes_cli.main applies -p / active_profile to HERMES_HOME. `cli`
+    # reads its config and skin at import time, so install() (which imports cli)
+    # must run after it; the other order loads the root profile's skin.
+    from hermes_cli.main import main
+
+    if not install():
+        raise ImportError('HermesCLI has no extension seam')
+    sys.argv[0] = 'hermes'
+    return main
+
+
+def hermes_python():
+    match = re.search(r'^exec (\S+/python3) ', LAUNCHER.read_text(), re.M)
+    return match.group(1) if match else None
+
+
+def plain_hermes():
+    if not os.access(LAUNCHER, os.X_OK):
+        sys.exit(f'hermes-live: Hermes is not installed ({LAUNCHER} is missing)')
+    os.execv(str(LAUNCHER), [str(LAUNCHER), *sys.argv[1:]])
+
+
+def start():
+    if os.environ.get('DOTFILES_HERMES_LIVE') != 'inner':
+        # Re-run under Hermes' own Python, isolated like its launcher.
+        python = hermes_python() if LAUNCHER.is_file() else None
+        if not python:
+            plain_hermes()
+        os.environ['DOTFILES_HERMES_LIVE'] = 'inner'
+        os.execv(python, [python, '-I', os.path.realpath(__file__), *sys.argv[1:]])
+    os.environ.pop('DOTFILES_HERMES_LIVE')
+    try:
+        main = prepare_hermes()
+    except Exception:
+        plain_hermes()
+    sys.exit(main())
+
+
+if __name__ == '__main__':
+    start()

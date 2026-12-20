@@ -33,6 +33,7 @@ zip
 wget
 lazygit
 yazi
+chafa
 fastfetch
 tree-sitter-cli
 

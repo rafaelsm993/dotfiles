@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Developer Keymap Sheet</title>
+  <rect x="4" y="14" width="56" height="36" rx="7" fill="#1a1b26" stroke="#7aa2f7" stroke-width="3"/>
+  <g fill="#c0caf5">
+    <rect x="11" y="21" width="7" height="7" rx="1.5"/>
+    <rect x="21" y="21" width="7" height="7" rx="1.5"/>
+    <rect x="31" y="21" width="7" height="7" rx="1.5"/>
+    <rect x="11" y="31" width="7" height="7" rx="1.5"/>
+    <rect x="21" y="31" width="7" height="7" rx="1.5"/>
+    <rect x="16" y="41" width="22" height="4" rx="2"/>
+  </g>
+  <circle cx="46" cy="30" r="7" fill="none" stroke="#7aa2f7" stroke-width="3"/>
+  <path d="M51 35l6 6" stroke="#7aa2f7" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

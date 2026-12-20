@@ -5,7 +5,7 @@ return {
   -- Static guides on every indent level (dim, unobtrusive)
   {
     'lukas-reineke/indent-blankline.nvim',
-    optional = true,
+    main = 'ibl',
     ---@module 'ibl'
     ---@type ibl.config
     opts = {
@@ -19,7 +19,7 @@ return {
     'echasnovski/mini.indentscope',
     version = false,
     event = 'BufReadPost',
-    opts = {
+    opts = function() return {
       symbol = '▏',
       options = { try_as_border = true },
       draw = {
@@ -30,7 +30,7 @@ return {
           unit = 'total',
         },
       },
-    },
+    } end,
     config = function(_, opts)
       -- Disable in special buffers
       vim.api.nvim_create_autocmd('FileType', {

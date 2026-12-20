@@ -1,0 +1,23 @@
+function phase_prune
+    test $PROFILE = desktop; or return 0
+    log_info 'Phase: remove unused desktop apps'
+    set -l remove
+    for package in (read_list $REPO_ROOT/scripts/remove-desktop.txt)
+        pkg_installed $package; and set -a remove $package
+    end
+    if test (count $remove) -eq 0
+        log_skip 'unused desktop apps already absent'
+        return 0
+    end
+    # A fresh distro dependency must stop removal, never remove its parent.
+    set -l preview (pacman -Rp --print-format '%n' $remove)
+    if test $status -ne 0
+        log_error 'dependency preflight failed; no packages removed'
+        return 1
+    end
+    if test "$(printf '%s\n' $preview | sort)" != "$(printf '%s\n' $remove | sort)"
+        log_error 'removal preview differs from allowlist; no packages removed'
+        return 1
+    end
+    run sudo pacman -R --noconfirm $remove
+end

@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""obs-rec-overlay — small "● REC 01:23" pill in the top-right corner while OBS is recording.
+
+Runs for the whole session (Hyprland autostart). It polls OBS once a second over obs-websocket, stays
+hidden while OBS is closed or idle, and ignores the mouse. Being a layer-shell overlay, it is drawn above
+fullscreen games but never inside the recording (the Gameplay scene captures only the game).
+"""
+import importlib.machinery
+import importlib.util
+import sys
+import time
+from pathlib import Path
+
+
+def _load_client():
+    path = Path(__file__).resolve().with_name('obs-replay')
+    loader = importlib.machinery.SourceFileLoader('obs_replay', str(path))
+    spec = importlib.util.spec_from_loader('obs_replay', loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+client = _load_client()
+
+CSS = b"""
+window { background: transparent; }
+.pill {
+  background-color: rgba(26, 27, 38, 0.85);
+  color: #c0caf5;
+  border: 1px solid rgba(247, 118, 142, 0.55);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-weight: 700;
+  font-size: 12px;
+  font-feature-settings: "tnum";
+}
+.pill.paused { border-color: rgba(224, 175, 104, 0.6); }
+"""
+
+
+def _clock(milliseconds):
+    seconds = int(milliseconds or 0) // 1000
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    return f'{hours}:{minutes:02d}:{seconds:02d}' if hours else f'{minutes:02d}:{seconds:02d}'
+
+
+def label(status):
+    """Text for a GetRecordStatus response, or None when nothing is being recorded."""
+    if not status.get('outputActive'):
+        return None
+    if status.get('outputPaused'):
+        return '❚❚ PAUSED  ' + _clock(status.get('outputDuration'))
+    return '● REC  ' + _clock(status.get('outputDuration'))
+
+
+class RecordingWatch:
+    """Keeps one websocket open to OBS; poll() returns the overlay text or None (hidden)."""
+
+    def __init__(self, connect, retry_seconds=3.0):
+        self.connect, self.retry_seconds = connect, retry_seconds
+        self.connection, self.next_attempt = None, 0.0
+
+    def poll(self):
+        if self.connection is None:
+            if time.monotonic() < self.next_attempt:
+                return None
+            try:
+                self.connection = self.connect()
+            except (client.ObsError, OSError):
+                self.next_attempt = time.monotonic() + self.retry_seconds
+                return None
+        try:
+            return label(self.connection.call('GetRecordStatus'))
+        except (client.ObsError, OSError, ValueError):
+            self.drop()
+            return None
+
+    def drop(self):
+        if self.connection is not None:
+            try:
+                self.connection.close()
+            except OSError:
+                pass
+        self.connection = None
+        self.next_attempt = time.monotonic() + self.retry_seconds
+
+
+def run_ui():
+    from ctypes import CDLL
+    try:
+        CDLL('libgtk4-layer-shell.so')  # must be loaded before libwayland-client (gi imports it)
+    except OSError:
+        print('obs-rec-overlay: gtk4-layer-shell is not installed', file=sys.stderr)
+        return 1
+    import cairo
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Gtk4LayerShell', '1.0')
+    gi.require_foreign('cairo')
+    from gi.repository import GLib, Gdk, Gtk
+    from gi.repository import Gtk4LayerShell as LayerShell
+
+    watch = RecordingWatch(lambda: client.connect(timeout=1.0))
+
+    def on_activate(app):
+        if app.get_windows():
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        window = Gtk.Window(application=app, title='obs-rec-overlay')
+        LayerShell.init_for_window(window)
+        LayerShell.set_namespace(window, 'obs-rec-overlay')
+        LayerShell.set_layer(window, LayerShell.Layer.OVERLAY)
+        LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
+        LayerShell.set_exclusive_zone(window, -1)
+        for edge, margin in ((LayerShell.Edge.TOP, 10), (LayerShell.Edge.RIGHT, 14)):
+            LayerShell.set_anchor(window, edge, True)
+            LayerShell.set_margin(window, edge, margin)
+        pill = Gtk.Label(label='')
+        pill.add_css_class('pill')
+        window.set_child(pill)
+        # Clicks fall through to the game: an empty input region.
+        window.connect('realize', lambda w: w.get_surface().set_input_region(cairo.Region()))
+
+        def tick():
+            text = watch.poll()
+            if text is None:
+                window.set_visible(False)
+            else:
+                pill.set_text(text)
+                if text.startswith('❚❚'):
+                    pill.add_css_class('paused')
+                else:
+                    pill.remove_css_class('paused')
+                window.set_visible(True)
+            return GLib.SOURCE_CONTINUE
+
+        app.hold()  # stay alive while the window is hidden
+        tick()
+        GLib.timeout_add_seconds(1, tick)
+
+    app = Gtk.Application(application_id='dev.dotfiles.ObsRecOverlay')
+    app.connect('activate', on_activate)
+    return app.run(None)
+
+
+if __name__ == '__main__':
+    sys.exit(run_ui())

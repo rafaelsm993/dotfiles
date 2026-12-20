@@ -1,0 +1,27 @@
+-- Only tool packages belong here. Rust/Python servers use the existing project SDK if available.
+return {
+  packages = { 'lua-language-server', 'typescript-language-server', 'svelte-language-server', 'stylua', 'apex-language-server' },
+  parsers = {
+    'apex',
+    'bash',
+    'css',
+    'diff',
+    'html',
+    'javascript',
+    'jsdoc',
+    'lua',
+    'luadoc',
+    'markdown',
+    'markdown_inline',
+    'query',
+    'svelte',
+    'typescript',
+    'vim',
+    'vimdoc',
+    'rust',
+    'python',
+    'fish',
+    'json',
+    'xml',
+  },
+}
