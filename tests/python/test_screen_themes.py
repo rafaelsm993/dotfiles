@@ -387,12 +387,12 @@ class UpstreamPresets(ControllerFixture):
 
 class NativeLockVisuals(unittest.TestCase):
     def test_fresh_lock_default_is_the_installed_anime_artwork(self):
-        data = tomllib.loads((ROOT / 'noctalia/.config/noctalia/lockscreen.toml').read_text())
+        data = tomllib.loads((ROOT / 'config/desktop/noctalia/.config/noctalia/lockscreen.toml').read_text())
         self.assertEqual(data['lockscreen'].get('wallpaper'),
                          '/usr/share/sddm/themes/silent-dotfiles-anime-sea/backgrounds/asset.png')
 
     def test_visual_defaults_do_not_modify_authentication(self):
-        path = ROOT / 'noctalia/.config/noctalia/lockscreen.toml'
+        path = ROOT / 'config/desktop/noctalia/.config/noctalia/lockscreen.toml'
         self.assertTrue(path.is_file(), 'native lock visuals are missing')
         data = tomllib.loads(path.read_text())
         self.assertEqual(set(data), {'lockscreen'})
@@ -402,12 +402,12 @@ class NativeLockVisuals(unittest.TestCase):
         })
         self.assertFalse(data['lockscreen']['blurred_desktop'])
         self.assertEqual(data['lockscreen']['transition'], ['fade'])
-        hypr = (ROOT / 'hypr/.config/hypr/hyprland.lua').read_text()
+        hypr = (ROOT / 'config/desktop/hypr/.config/hypr/hyprland.lua').read_text()
         self.assertIn('hl.bind(mainMod .. " + Escape",      hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/dotfiles-lock"))', hypr)
         self.assertIn('allow_session_lock_restore = true', hypr)
 class ScreenThemeLauncher(unittest.TestCase):
     def test_stowed_wrapper_lists_presets_without_display_or_session_path(self):
-        wrapper = ROOT / 'screen-themes/.local/bin/dotfiles-screen-theme'
+        wrapper = ROOT / 'config/desktop/screen-themes/.local/bin/dotfiles-screen-theme'
         self.assertTrue(wrapper.is_file(), 'screen-theme launcher is missing')
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -421,7 +421,7 @@ class ScreenThemeLauncher(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([line.split('\t')[0] for line in result.stdout.splitlines()][:4],
                              ['anime-sea', 'moon-wreck', 'berserk', 'rei'])
-        entry = ROOT / 'screen-themes/.local/share/applications/dotfiles-screen-themes.desktop'
+        entry = ROOT / 'config/desktop/screen-themes/.local/share/applications/dotfiles-screen-themes.desktop'
         result = subprocess.run(['desktop-file-validate', str(entry)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('HOME/.local/bin/dotfiles-screen-theme', entry.read_text())

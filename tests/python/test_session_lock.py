@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-QML = ROOT / 'screen-themes/.config/quickshell/dotfiles-lock'
+QML = ROOT / 'config/desktop/screen-themes/.config/quickshell/dotfiles-lock'
 FAKE_QS = '''#!/bin/sh
 printf '%s\\n' "$*" > "$FAKE_DIR/qs-args"
 env > "$FAKE_DIR/qs-env"

@@ -16,14 +16,16 @@ function phase_verify
 
     # --no-folding: ~/.config/<pkg> is a real dir of file links. "Fully stowed"
     # = nothing left to LINK and no app has replaced a link with a real file.
-    for l in $STOW_PACKAGES
-        if not test -d $REPO_ROOT/$l
+    for entry in $STOW_PACKAGES
+        set -l dir $REPO_ROOT/config/(path dirname $entry)
+        set -l l (path basename $entry)
+        if not test -d $dir/$l
             log_error "stow package $l missing from the repo"
             set failures (math $failures + 1)
             continue
         end
-        set -l pending (stow -n -v --no-folding --target=$HOME --dir=$REPO_ROOT $l 2>&1 | string match -r '^LINK: .*')
-        set -l blocked (stow_conflicts $REPO_ROOT $HOME $l)
+        set -l pending (stow -n -v --no-folding --target=$HOME --dir=$dir $l 2>&1 | string match -r '^LINK: .*')
+        set -l blocked (stow_conflicts $dir $HOME $l)
         if test (count $pending) -eq 0; and test (count $blocked) -eq 0
             log_ok "$l fully stowed"
         else

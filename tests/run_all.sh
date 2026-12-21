@@ -15,7 +15,7 @@ printf '%s\n' '#!/bin/sh' 'exit 1' > "$t/bin/mountpoint"
 printf '%s\n' '#!/bin/sh' '[ "$1" = --version ] && echo fixture' > "$t/bin/hermes"
 chmod +x "$t/bin/"*
 export PATH="$t/bin:$PATH"
-for pkg in nvim wezterm herdr; do cp -r "$pkg/.config/$pkg" "$t/conf/"; done
+for pkg in editor/nvim terminal/wezterm terminal/herdr; do cp -r "config/$pkg/.config/${pkg#*/}" "$t/conf/"; done
 for f in bootstrap.fish scripts/bootstrap/*.fish scripts/bootstrap/phases/*.fish; do if test -f "$f"; then fish -n "$f"; fi; done
 fish tests/run.fish
 fish --no-config tests/fish/test_fastfetch.fish | grep -q DOTFILES_FASTFETCH_OK

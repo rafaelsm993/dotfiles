@@ -202,17 +202,17 @@ def build_index(repo):
 
     def neovim():
         try:
-            leader = neovim_leader(_read(repo, "nvim/.config/nvim/init.lua"))
+            leader = neovim_leader(_read(repo, "config/editor/nvim/.config/nvim/init.lua"))
         except OSError:
             leader = None
         return parse_neovim(_read(repo, "tests/fixtures/keymaps-baseline.json"), leader)
 
     sources = (
-        lambda: parse_wezterm(_read(repo, "wezterm/.config/wezterm/wezterm.lua")),
+        lambda: parse_wezterm(_read(repo, "config/terminal/wezterm/.config/wezterm/wezterm.lua")),
         neovim,
-        lambda: parse_herdr(_read(repo, "herdr/.config/herdr/config.toml")),
-        lambda: parse_fish(_read(repo, "fish/.config/fish/config.fish")),
-        lambda: parse_hyprland(_read(repo, "hypr/.config/hypr/hyprland.lua")),
+        lambda: parse_herdr(_read(repo, "config/terminal/herdr/.config/herdr/config.toml")),
+        lambda: parse_fish(_read(repo, "config/shell/fish/.config/fish/config.fish")),
+        lambda: parse_hyprland(_read(repo, "config/desktop/hypr/.config/hypr/hyprland.lua")),
     )
     index = []
     for source in sources:

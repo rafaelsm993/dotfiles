@@ -1,6 +1,6 @@
 # Neovim plugins and cleanup record
 
-37 plugins, pinned in `nvim/.config/nvim/lazy-lock.json` (now tracked).
+37 plugins, pinned in `config/editor/nvim/.config/nvim/lazy-lock.json` (now tracked).
 "Start" means loaded at startup; everything else loads on a key, command,
 event or file type.
 
@@ -38,6 +38,6 @@ project toolchain provides them.
 |---|---|
 | `lua/matugen.lua`, `lua/plugins/base16.lua` | old Matugen/base16 theme path; it crashed on startup and is replaced by `lua/custom/theme` |
 | `lua/kickstart/plugins/{autopairs,debug,lint,neo-tree,indent_line}.lua` | Kickstart examples never imported by this config |
-| `nvim/.config/nvim/.github/` | Kickstart's upstream issue templates and CI |
+| `config/editor/nvim/.config/nvim/.github/` | Kickstart's upstream issue templates and CI |
 | repo root `6.1`, `=0.3.3`, `=1.17`, `=2`, `=2.27`, `=2.28`, `=2.3.1`, `=20181109-3`, `=4.10` | stray files from a mistyped shell redirect |
-| `fish/.config/fish/functions/lutris.fish` | **deleted outside this refactor** (not by its scripts or agents). It wrapped `/usr/bin/lutris`, which is not installed. Restore with `git checkout -- fish/.config/fish/functions/lutris.fish` if wanted. |
+| `config/shell/fish/.config/fish/functions/lutris.fish` | **deleted outside this refactor** (not by its scripts or agents). It wrapped `/usr/bin/lutris`, which is not installed. Restore with `git checkout -- config/shell/fish/.config/fish/functions/lutris.fish` if wanted. |

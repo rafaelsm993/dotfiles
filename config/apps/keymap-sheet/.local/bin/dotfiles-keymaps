@@ -1,0 +1,17 @@
+#!/bin/sh
+# Developer Keymap Sheet launcher. Stow links this file into ~/.local/bin, so the
+# repo is found through this file's real path, never through a hardcoded home.
+self=$(readlink -f -- "$0") || {
+    printf '%s\n' "dotfiles-keymaps: cannot resolve the real path of $0" >&2
+    exit 1
+}
+repo=$(dirname -- "$self")
+while [ "$repo" != / ] && [ ! -f "$repo/bootstrap.fish" ]; do repo=$(dirname -- "$repo"); done
+app="$repo/apps/keymap-sheet/app.py"
+if [ ! -f "$app" ]; then
+    printf '%s\n' "dotfiles-keymaps: apps/keymap-sheet/app.py not found in $repo" \
+        "Was the dotfiles repo moved or only partly checked out? Run './bootstrap.fish --only stow' from the repo root." >&2
+    exit 1
+fi
+# System Python: PyGObject/GTK 4 come from pacman, not from a mise/venv python.
+exec /usr/bin/python3 -B "$app" "$@"

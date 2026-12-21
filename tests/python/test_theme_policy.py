@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('theme_sync', ROOT / 'wezterm/.config/wezterm/theme-sync.py')
+spec = importlib.util.spec_from_file_location('theme_sync', ROOT / 'config/terminal/wezterm/.config/wezterm/theme-sync.py')
 sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
@@ -170,7 +170,7 @@ class Prompt(unittest.TestCase):
             self.assertEqual(target.stat().st_mtime_ns, first)
 
     def test_oh_my_posh_config_uses_only_palette_roles(self):
-        config = json.loads((ROOT / 'fish/.config/fish/tokyo.omp.json').read_text())
+        config = json.loads((ROOT / 'config/shell/fish/.config/fish/tokyo.omp.json').read_text())
         roles = set(config['palette'])
         self.assertEqual(roles, {'frame', 'info', 'vcs', 'path', 'icon', 'highlight', 'error'})
         text = json.dumps({k: v for k, v in config.items() if k != 'palette'})

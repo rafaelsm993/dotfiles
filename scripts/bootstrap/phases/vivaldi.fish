@@ -10,6 +10,6 @@ function phase_vivaldi
         return 0
     end
     run /usr/bin/python3 -B $REPO_ROOT/apps/vivaldi/look.py restore --profile $profile; or return 1
-    # Keep the repo copy current (export --auto every 15 min; see vivaldi/.config/systemd/user).
+    # Keep the repo copy current (export --auto every 15 min; see config/apps/vivaldi/.config/systemd/user).
     run systemctl --user enable --now dotfiles-vivaldi-look.timer
 end

@@ -1,7 +1,0 @@
-#!/bin/sh
-self=$(readlink -f -- "$0") || exit 1
-repo=$(dirname -- "$(dirname -- "$(dirname -- "$(dirname -- "$self")")")")
-app="$repo/apps/screen-themes/lock.py"
-# Never leave a lock request unanswered: without the repo, fall back to Noctalia's lock.
-[ -f "$app" ] || exec noctalia msg session lock
-exec /usr/bin/python3 -B "$app" "$@"

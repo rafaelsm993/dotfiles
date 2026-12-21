@@ -16,7 +16,7 @@ Start it from the app launcher ("Developer Keymap Sheet") or run `dotfiles-keyma
 | WezTerm: toggle transparency | default `CTRL+SHIFT+O` | `"bindings": {"toggle-transparency": "…"}` |
 | WezTerm: more transparent | default `CTRL+SHIFT+PageDown` | `"bindings": {"increase-transparency": "…"}` |
 | WezTerm: less transparent | default `CTRL+SHIFT+PageUp` | `"bindings": {"decrease-transparency": "…"}` |
-| MangoHud: show/hide the in-game overlay | default `Control_R+F11` | `toggle_hud=…` in `mangohud/.config/MangoHud/MangoHud.conf` (not `settings.json`) |
+| MangoHud: show/hide the in-game overlay | default `Control_R+F11` | `toggle_hud=…` in `config/gaming/mangohud/.config/MangoHud/MangoHud.conf` (not `settings.json`) |
 
 MangoHud's other keys (position, preset, FPS limit, logging, reload, ...) are listed read-only,
 as set in `MangoHud.conf` (all on Right Ctrl: `Control_R+F1..F4`, `F8..F10`), and can never be
@@ -59,7 +59,7 @@ global Hyprland bind (Hyprland takes those before the game sees them).
 
 Saving replaces only the `toggle_hud=` line (added if missing), atomically, and is refused if
 the file changed since the window loaded it. Running games reload `MangoHud.conf` by themselves. MangoHud is loaded into every Vulkan game
-by `MANGOHUD=1` in `uwsm/.config/uwsm/env` and starts hidden (`no_display`).
+by `MANGOHUD=1` in `config/desktop/uwsm/.config/uwsm/env` and starts hidden (`no_display`).
 
 ## Saving and applying
 

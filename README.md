@@ -19,7 +19,7 @@ Machines:
 ```sh
 git clone https://github.com/rafaelsm993/dotfiles.git ~/Code/dotfiles
 cd ~/Code/dotfiles
-./bootstrap.sh --dry-run     # preview - changes nothing
+./bootstrap.sh --dry-run     # installs missing fish/git/stow first; later phases are previewed
 ./bootstrap.sh               # do it
 ```
 
@@ -47,14 +47,73 @@ git clone https://github.com/rafaelsm993/dotfiles.git ~/Projects/dotfiles
 cd ~/Projects/dotfiles
 ```
 
-Then:
+Then run the bootstrap as your normal user (not root):
 
 ```sh
-./bootstrap.sh --dry-run     # preview - changes nothing
-./bootstrap.sh               # do it (profile auto-detected: desktop)
-# GitHub over SSH: key restored from <FILES>/Backups/ssh by the git phase (docs/FRESH-INSTALL-DESKTOP.md)
-./bootstrap.fish --only projects --with hermes
+./bootstrap.sh --profile desktop
 ```
+
+The `git` phase restores your separate GitHub SSH key from
+`/mnt/FILES/Backups/ssh/id_ed25519_github` and `.pub`, installs GitHub's published
+server keys, enables the user SSH agent and sends GitHub pushes over SSH.
+No `gh auth login`, device code or browser sign-in is needed for Git operations.
+
+After logging out/in **on the newly installed machine** to load the session environment:
+
+```sh
+env SSH_AUTH_SOCK=/run/user/1000/ssh-agent.socket ssh-add ~/.ssh/id_ed25519_github
+```
+
+Enter the GitHub key's passphrase locally. This unlocks it once per login.
+Then clone/prepare your projects:
+
+```sh
+./bootstrap.fish --profile desktop --only projects
+```
+
+Hermes restore is optional and separate: see the full guide; do not restore it just
+to authenticate Git.
+
+### Prepare the GitHub key once (before reinstalling)
+
+Use a dedicated key, **not** the VM-login key `id_ed25519`. Never overwrite an
+existing key; if `id_ed25519_github` already exists, reuse it and skip generation.
+
+1. On the existing machine, create a passphrase-protected key:
+   ```sh
+   ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_github -C "GitHub (dotfiles)"
+   ```
+2. Print only the public key:
+   ```sh
+   cat ~/.ssh/id_ed25519_github.pub
+   ```
+   Add it once at <https://github.com/settings/ssh/new> as an **Authentication Key**.
+   This one-time registration is done on a working machine, not during each fresh install.
+3. Create the backup folder on the surviving FILES drive:
+   ```sh
+   install -d -m 700 /mnt/FILES/Backups/ssh
+   ```
+4. Back up the private key:
+   ```sh
+   install -m 600 ~/.ssh/id_ed25519_github /mnt/FILES/Backups/ssh/
+   ```
+5. Back up its public half separately:
+   ```sh
+   install -m 644 ~/.ssh/id_ed25519_github.pub /mnt/FILES/Backups/ssh/
+   ```
+
+Never commit these key files. Keep another secure backup on a different physical
+device; a backup on FILES survives an OS reinstall but not failure of that drive.
+For an install without FILES, securely restore the same two files into `~/.ssh/`
+(private 600, public 644, directory 700) before running the projects phase.
+
+### VM testing only: host access is a different key
+
+Run `ssh-copy-id -i ~/.ssh/id_ed25519.pub user@192.168.122.110` on the **host**, not
+inside the VM. In the VM, enable SSH and allow only the host IP through its firewall.
+After a snapshot rollback, verify the SSH server fingerprint from the VM console
+before accepting a changed host key. This transport setup is not part of GitHub
+key registration. Host and VM agents use the same socket path but hold different keys.
 
 Full walkthrough: **[docs/FRESH-INSTALL-DESKTOP.md](docs/FRESH-INSTALL-DESKTOP.md)**
 
@@ -90,6 +149,31 @@ Text Editor remains the text/plain default. Sched-ext Manager stays because
 are untouched. Future dependency changes fail the preflight rather than removing
 those parent packages. See [configuration review](docs/CONFIG-REVIEW.md) for the
 non-Neovim file-size audit and module boundaries.
+
+## Repository structure
+
+Stow packages live in `config/<category>/<package>/`. Categories are organizational;
+Stow links the **package contents**, not the category, into `$HOME`.
+
+```text
+config/
+  shell/       fish, mise, fastfetch, ssh
+  terminal/    wezterm, herdr, yazi
+  editor/      nvim
+  desktop/     hypr, noctalia, uwsm, gtk, qt6ct, wallpapers, screen-themes
+  apps/        vivaldi, obs, flameshot, bruno, keymap-sheet, hardware-hubs
+  gaming/      mangohud
+  agents/      hermes-live
+apps/          Python implementation behind app launchers (not Stow packages)
+scripts/       bootstrap phases, package manifests and import helpers
+tests/         bootstrap, Python, Neovim and shell regression tests
+docs/          installation and feature guides
+integrations/  external-tool integration assets
+```
+
+`apps/vivaldi/look.py` is executable implementation; `config/apps/vivaldi/` holds
+its stowed launcher and timer. Do not merge those directories. Private SSH keys
+belong outside the repo; `config/shell/ssh/` contains only public configuration.
 
 ## Bootstrap
 
@@ -232,9 +316,9 @@ flatpak list --installation=apps-drive --app
 
 ## GNU Stow
 
-[GNU Stow](https://www.gnu.org/software/stow/) symlinks each top-level folder
+[GNU Stow](https://www.gnu.org/software/stow/) symlinks each package under `config/<category>/`
 into `~/`. Files mirror the home layout, e.g.
-`wezterm/.config/wezterm/wezterm.lua` → `~/.config/wezterm/wezterm.lua`.
+`config/terminal/wezterm/.config/wezterm/wezterm.lua` → `~/.config/wezterm/wezterm.lua`.
 
 `.stowrc` is portable (no usernames or absolute paths):
 
@@ -243,13 +327,13 @@ into `~/`. Files mirror the home layout, e.g.
 --no-folding
 ```
 
-So always run stow **from the repo root**:
+From the repo root, select the category explicitly (or use the bootstrap `stow` phase):
 
 ```sh
 cd /mnt/FILES/Projects/dotfiles     # or ~/Code/dotfiles in WSL
-stow -n -v herdr     # dry run
-stow herdr           # link
-stow -D herdr        # unlink
+stow --dir=config/terminal --target="$HOME" -n -v herdr     # dry run
+stow --dir=config/terminal --target="$HOME" herdr           # link
+stow --dir=config/terminal --target="$HOME" -D herdr        # unlink
 ```
 
 Why `--no-folding`: without it stow links a whole folder (`~/.config/herdr ->
@@ -262,14 +346,14 @@ CachyOS desktop:
 
 ```sh
 cd /mnt/FILES/Projects/dotfiles
-stow -n -v fastfetch fish yazi hermes-live wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet
-stow -v fastfetch fish yazi hermes-live wezterm nvim noctalia hypr herdr uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet
+./bootstrap.fish --profile desktop --only stow --dry-run
+./bootstrap.fish --profile desktop --only stow
 ```
 
-Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`, `yazi`, `hermes-live`.
+Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`, `yazi`, `hermes-live`, `ssh`.
 
 **Not** stowed in WSL — `wezterm` (runs on the Windows host, its config is copied),
-`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs`, `keymap-sheet` (desktop only).
+`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs`, `keymap-sheet`, `screen-themes`, `obs`, `vivaldi` (desktop only).
 
 Noctalia writes its settings (`~/.local/state/noctalia/settings.toml`, `state.toml`) through the stow
 symlinks, so every change made in its settings panel shows up in `git status` here.
@@ -279,7 +363,7 @@ symlinks, so every change made in its settings panel shows up in `git status` he
 ## Herdr (terminal multiplexer)
 
 [Herdr](https://herdr.dev) is a tmux-style multiplexer built for coding agents.
-Config: `herdr/.config/herdr/config.toml` → `~/.config/herdr/config.toml`.
+Config: `config/terminal/herdr/.config/herdr/config.toml` → `~/.config/herdr/config.toml`.
 
 WezTerm no longer defines a leader key. Herdr owns `CTRL+Space` as its prefix,
 so the old WezTerm `<leader>` keys now work inside Herdr instead.
@@ -350,7 +434,7 @@ herdr --version
 
 cd <repo root>
 mkdir -p ~/.config/herdr
-stow -n -v herdr && stow -v herdr
+stow --dir=config/terminal --target="$HOME" -n -v herdr && stow --dir=config/terminal --target="$HOME" -v herdr
 herdr config check                               # expect: config: ok
 ```
 
@@ -406,7 +490,7 @@ wsl -l -v          # note the distro NAME; wezterm.lua assumes "archlinux"
 ```
 
 If the distro isn't called `archlinux`, change the `default_prog` line in
-`wezterm/.config/wezterm/wezterm.lua` to use the right name.
+`config/terminal/wezterm/.config/wezterm/wezterm.lua` to use the right name.
 
 **2. Inside WSL:** copy the WezTerm config to the Windows home. WezTerm on Windows
 reads `%USERPROFILE%\.config\wezterm\wezterm.lua`. It's a copy, not a symlink, so
@@ -416,7 +500,7 @@ re-run this after pulling changes:
 cd ~/Code/dotfiles
 set WINHOME (wslpath (cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r'))
 mkdir -p $WINHOME/.config/wezterm
-cp -r wezterm/.config/wezterm/. $WINHOME/.config/wezterm/
+cp -r config/terminal/wezterm/.config/wezterm/. $WINHOME/.config/wezterm/
 ls $WINHOME/.config/wezterm
 ```
 
@@ -465,7 +549,7 @@ from inside WSL.
 
 ---
 
-## Hyprland keybinds (hypr/.config/hypr/hyprland.lua) — desktop only
+## Hyprland keybinds (config/desktop/hypr/.config/hypr/hyprland.lua) — desktop only
 
 Config uses the Hyprland Lua API (`hl.*`), scrolling (Niri-style) layout.
 
@@ -507,13 +591,13 @@ instead (blockier, but inside the float): Neovim's terminal cannot draw images,
 and `ueberzugpp` cannot place its window on Hyprland's Lua config (its
 `hyprctl keyword windowrule` / `dispatch` calls are rejected), so it would open
 as a separate tiled window. Large
-images (up to 20000 x 20000 px) are allowed in `yazi/.config/yazi/yazi.toml`.
+images (up to 20000 x 20000 px) are allowed in `config/terminal/yazi/.config/yazi/yazi.toml`.
 
 ## Fastfetch logos
 
 New CachyOS shells greet with fastfetch and the next anime art from
-`fastfetch/.config/fastfetch/ascii/` that fits the window
-(`fish/functions/dotfiles_fastfetch.fish`; the last one shown is kept in
+`config/shell/fastfetch/.config/fastfetch/ascii/` that fits the window
+(`config/shell/fish/.config/fish/functions/dotfiles_fastfetch.fish`; the last one shown is kept in
 `~/.local/state/dotfiles/fastfetch-art`). Colours follow the theme.
 All arts are resized to one size (14 lines, at most 44 columns) so they sit
 level with the info block. `scripts/fastfetch-ascii-import.py` re-imports
@@ -521,7 +605,7 @@ them from emojicombos.com and keeps your own files there (any name not
 starting with `NNN-`); `--list` shows each art's id, and ids in
 `scripts/fastfetch-ascii-reject.txt` are skipped. To add your own art, save it
 in that folder and run
-`python3 scripts/fastfetch-ascii-import.py --fit fastfetch/.config/fastfetch/ascii/<file>.txt`
+`python3 scripts/fastfetch-ascii-import.py --fit config/shell/fastfetch/.config/fastfetch/ascii/<file>.txt`
 so it gets the same size. New and deleted arts apply on the next terminal, no
 restow needed (the greeting reads the folder in the repo).
 

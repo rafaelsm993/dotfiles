@@ -40,16 +40,18 @@ function phase_stow
         return 1
     end
 
-    # .stowrc holds machine-specific absolute paths, so pass ours explicitly.
-    for pkg in $STOW_PACKAGES
-        if not test -d $REPO_ROOT/$pkg
+    # Select the categorized package parent; keep the home target explicit.
+    for entry in $STOW_PACKAGES
+        set -l dir $REPO_ROOT/config/(path dirname $entry)
+        set -l pkg (path basename $entry)
+        if not test -d $dir/$pkg
             log_warn "no such stow package: $pkg"
             continue
         end
 
         # Real files (often from /etc/skel or an app's first run) block stow.
         # Back each one up instead of failing or clobbering it.
-        for rel in (stow_conflicts $REPO_ROOT $HOME $pkg)
+        for rel in (stow_conflicts $dir $HOME $pkg)
             set -l backup $HOME/$rel.pre-stow.(date +%Y%m%d%H%M%S)
             log_warn "$HOME/$rel is in the way - backing up to $backup"
             run mv $HOME/$rel $backup
@@ -57,7 +59,7 @@ function phase_stow
 
         # --no-folding: link files, not whole dirs, so runtime state
         # (herdr sessions/logs, fish_variables churn) never lands in the repo.
-        if run stow --no-folding --restow --target=$HOME --dir=$REPO_ROOT $pkg
+        if run stow --no-folding --restow --target=$HOME --dir=$dir $pkg
             log_ok "stowed $pkg"
         else
             log_error "stow failed for $pkg"

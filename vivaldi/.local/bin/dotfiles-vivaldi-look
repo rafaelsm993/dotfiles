@@ -1,5 +1,0 @@
-#!/bin/sh
-# Vivaldi look and feel: export | restore | check (see apps/vivaldi/look.py).
-self=$(readlink -f -- "$0") || exit 1
-repo=$(dirname -- "$(dirname -- "$(dirname -- "$(dirname -- "$self")")")")
-exec /usr/bin/python3 -B "$repo/apps/vivaldi/look.py" "$@"

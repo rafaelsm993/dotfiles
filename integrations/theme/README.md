@@ -5,7 +5,7 @@ running, otherwise Tokyo Night.** No shortcut is needed after login.
 
 ## Who decides
 
-WezTerm (`wezterm/.config/wezterm/wezterm.lua`) is the only place that decides.
+WezTerm (`config/terminal/wezterm/.config/wezterm/wezterm.lua`) is the only place that decides.
 On every status refresh it resolves the requested mode, checks that the shell
 is alive, and publishes the result. Everything else only reads that result.
 

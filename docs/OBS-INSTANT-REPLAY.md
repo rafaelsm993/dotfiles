@@ -9,8 +9,8 @@ Recordings are saved as `~/Videos/Recording <date>.mp4`.
 
 ## How it works
 
-OBS cannot grab global hotkeys on Wayland, so both keys are Hyprland binds (`hypr/.config/hypr/hyprland.lua`)
-that run `obs-replay`, a dependency-free obs-websocket 5 client (`obs/.local/bin/obs-replay`). It reads the
+OBS cannot grab global hotkeys on Wayland, so both keys are Hyprland binds (`config/desktop/hypr/.config/hypr/hyprland.lua`)
+that run `obs-replay`, a dependency-free obs-websocket 5 client (`config/apps/obs/.local/bin/obs-replay`). It reads the
 port and password from OBS's own `plugin_config/obs-websocket/config.json`.
 
 - At login Hyprland starts OBS in the tray with the replay buffer on, and `obs-rec-overlay` (GTK4 layer-shell).

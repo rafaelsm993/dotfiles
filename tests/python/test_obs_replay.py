@@ -109,7 +109,7 @@ def scene_responses(names, kinds=('ffmpeg_source', 'vkcapture-source')):
 
 class ObsReplayClient(unittest.TestCase):
     def setUp(self):
-        self.client = load_script('obs_replay', 'obs/.local/bin/obs-replay')
+        self.client = load_script('obs_replay', 'config/apps/obs/.local/bin/obs-replay')
         self.notes = []
         patcher = patch.object(self.client, 'notify', side_effect=lambda msg, urgent=False: self.notes.append(msg))
         patcher.start()
@@ -286,7 +286,7 @@ class ObsConfigure(unittest.TestCase):
 
 class RecordingOverlayState(unittest.TestCase):
     def setUp(self):
-        self.overlay = load_script('obs_rec_overlay', 'obs/.local/bin/obs-rec-overlay')
+        self.overlay = load_script('obs_rec_overlay', 'config/apps/obs/.local/bin/obs-rec-overlay')
         self.client = self.overlay.client
 
     def test_label_shows_elapsed_time_or_pause(self):
@@ -321,18 +321,18 @@ class ObsDesktopWiring(unittest.TestCase):
         index = {(e['app'], e['key']): e['description'] for e in build.build_index(ROOT)}
         self.assertIn('OBS: start/stop recording', index[('Hyprland', 'SHIFT + ALT + F1')])
         self.assertIn('OBS: save instant replay', index[('Hyprland', 'SHIFT + ALT + F2')])
-        config = (ROOT / 'hypr/.config/hypr/hyprland.lua').read_text()
+        config = (ROOT / 'config/desktop/hypr/.config/hypr/hyprland.lua').read_text()
         self.assertEqual(len(re.findall(r'"SHIFT \+ ALT \+ F[12]"', config)), 2)
 
     def test_login_starts_obs_in_the_tray_with_the_buffer_and_the_overlay(self):
-        config = (ROOT / 'hypr/.config/hypr/hyprland.lua').read_text()
+        config = (ROOT / 'config/desktop/hypr/.config/hypr/hyprland.lua').read_text()
         start = config[config.index('hl.on("hyprland.start"'):]
         start = start[:start.index('end)')]
         self.assertIn('--startreplaybuffer --minimize-to-tray', start)
         self.assertIn('obs-rec-overlay', start)
 
     def test_launcher_arms_replay_buffer_and_matches_the_flatpak_export(self):
-        exec_line = next(line for line in (ROOT / 'obs/.local/share/applications/com.obsproject.Studio.desktop')
+        exec_line = next(line for line in (ROOT / 'config/apps/obs/.local/share/applications/com.obsproject.Studio.desktop')
                          .read_text().splitlines() if line.startswith('Exec='))
         self.assertTrue(exec_line.endswith(' --startreplaybuffer'))
         export = Path('/mnt/FILES/Apps/flatpak/exports/share/applications/com.obsproject.Studio.desktop')

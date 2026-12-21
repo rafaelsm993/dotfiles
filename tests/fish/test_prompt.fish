@@ -5,8 +5,8 @@ set -gx XDG_RUNTIME_DIR $t
 for var in (set --names | string match 'DOTFILES_PROMPT_*')
     set -e $var
 end
-source $DOTFILES_TEST_ROOT/fish/.config/fish/conf.d/dotfiles-prompt.fish
-oh-my-posh init fish --config $DOTFILES_TEST_ROOT/fish/.config/fish/tokyo.omp.json | source
+source $DOTFILES_TEST_ROOT/config/shell/fish/.config/fish/conf.d/dotfiles-prompt.fish
+oh-my-posh init fish --config $DOTFILES_TEST_ROOT/config/shell/fish/.config/fish/tokyo.omp.json | source
 function check -a rgb why
     emit fish_prompt
     fish_prompt | string match -rq "38;2;$rgb"; or begin

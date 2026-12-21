@@ -5,7 +5,7 @@ Source: https://emojicombos.com/anime-ascii-art (user-submitted copy & paste
 art). Kept: braille arts the site does not mark as sensitive, deduplicated,
 then resized to one common size close to fastfetch's info block (see
 TARGET_LINES / MAX_WIDTH / STRETCH below). Output goes
-to fastfetch/.config/fastfetch/ascii/NNN-<keyword>.txt and replaces the
+to config/shell/fastfetch/.config/fastfetch/ascii/NNN-<keyword>.txt and replaces the
 previous import; other files there (your own arts) are kept.
 
     python3 scripts/fastfetch-ascii-import.py [--list] [saved-page.html]
@@ -28,7 +28,7 @@ import urllib.request
 from pathlib import Path
 
 URL = 'https://emojicombos.com/anime-ascii-art'
-OUT = Path(__file__).resolve().parent.parent / 'fastfetch/.config/fastfetch/ascii'
+OUT = Path(__file__).resolve().parent.parent / 'config/shell/fastfetch/.config/fastfetch/ascii'
 REJECT = Path(__file__).resolve().with_name('fastfetch-ascii-reject.txt')
 # Source arts outside this range are skipped: tiny ones turn blocky when
 # enlarged and huge ones lose too much detail when reduced.

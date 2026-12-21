@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader('hermes_live', str(ROOT / 'hermes-live/.local/bin/hermes-live'))
+loader = importlib.machinery.SourceFileLoader('hermes_live', str(ROOT / 'config/agents/hermes-live/.local/bin/hermes-live'))
 spec = importlib.util.spec_from_loader('hermes_live', loader)
 assert spec
 hermes_live = importlib.util.module_from_spec(spec)

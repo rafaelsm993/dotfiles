@@ -26,22 +26,22 @@ Full setup walkthrough: `docs/FRESH-INSTALL.md`.
 
 ## GNU Stow
 
-[GNU Stow](https://www.gnu.org/software/stow/) manages symlinks from this repo into `~/` (home directory). `.stowrc` is pre-configured so all commands work from the repo root without extra flags.
+[GNU Stow](https://www.gnu.org/software/stow/) links each package under `config/<category>/` into `~/`. From the repo root, select its category explicitly, or use `./bootstrap.fish --only stow`.
 
 ```bash
-stow wezterm       # symlink a package
-stow -D wezterm    # remove symlinks
-stow -n wezterm    # dry run
+stow --no-folding --dir=config/terminal --target="$HOME" wezterm
+stow --no-folding --dir=config/terminal --target="$HOME" -D wezterm
+stow --no-folding --dir=config/terminal --target="$HOME" -n wezterm
 ```
 
-**Package directory structure**: each top-level folder is a stow package. Files must be nested to mirror `~/`. For example:
-- `wezterm/.config/wezterm/wezterm.lua` → `~/.config/wezterm/wezterm.lua`
+**Package structure**: each `config/<category>/<package>` mirrors the home layout. For example:
+- `config/terminal/wezterm/.config/wezterm/wezterm.lua` → `~/.config/wezterm/wezterm.lua`
 
-Stow packages: `wezterm`, `nvim`, `fish`, `fastfetch`, `hypr`, `noctalia`, `mise`.
+See the README repository tree for all categories. Root `apps/` contains implementation code, not Stow packages.
 
-**In WSL, `bootstrap.fish` stows only `fish nvim fastfetch mise`** (see `STOW_PACKAGES`). `wezterm` runs on the Windows host and `hypr`/`noctalia` are Wayland/GUI-only, so they are excluded there.
+**WSL packages:** `fish nvim fastfetch mise herdr yazi hermes-live ssh` (see `STOW_PACKAGES`). Desktop-only packages are excluded there.
 
-> **⚠ Machine-specific paths**: `.stowrc` contains hardcoded `--target` and `--dir` paths, so manual `stow` invocations only work for the user it was written for. Update both when cloning on a new machine. `bootstrap.fish` bypasses `.stowrc` by passing `--target`/`--dir` explicitly.
+`.stowrc` is portable (`--target=~ --no-folding`); bootstrap selects each category directory explicitly.
 
 ## WSL gotchas
 
@@ -51,25 +51,25 @@ Two environment quirks that the bootstrap encodes and `verify` asserts:
 
 ## Lua Formatting (Neovim config)
 
-All Lua files are formatted with **stylua** using `nvim/.config/nvim/.stylua.toml`:
+All Lua files are formatted with **stylua** using `config/editor/nvim/.config/nvim/.stylua.toml`:
 - 2-space indentation, 160 column width
 - Single quotes preferred (`AutoPreferSingle`)
 - No call parentheses (`call_parentheses = "None"`)
 - Collapsed simple statements (`collapse_simple_statement = "Always"`)
 
 ```bash
-stylua --check nvim/   # lint
-stylua nvim/           # format in-place
+stylua --check config/editor/nvim/   # lint
+stylua config/editor/nvim/           # format in-place
 ```
 
 ## Neovim Architecture
 
 Built on **kickstart.nvim**. The config is split across:
-- `nvim/.config/nvim/init.lua` — single file with all core options, keymaps, and plugin specs
-- `nvim/.config/nvim/lua/kickstart/plugins/` — optional kickstart extras; each must be manually uncommented via `require 'kickstart.plugins.<name>'` near the bottom of `init.lua`. Currently enabled: `gitsigns`, `indent_line`. Available but commented out: `autopairs`, `debug`, `lint`, `neo-tree`
-- `nvim/.config/nvim/lua/custom/plugins/` — user plugins; every `.lua` file here is **auto-imported** by lazy.nvim (via `{ import = 'custom.plugins' }`) and must return a `LazySpec` table
+- `config/editor/nvim/.config/nvim/init.lua` — single file with all core options, keymaps, and plugin specs
+- `config/editor/nvim/.config/nvim/lua/kickstart/plugins/` — optional kickstart extras; each must be manually uncommented via `require 'kickstart.plugins.<name>'` near the bottom of `init.lua`. Currently enabled: `gitsigns`, `indent_line`. Available but commented out: `autopairs`, `debug`, `lint`, `neo-tree`
+- `config/editor/nvim/.config/nvim/lua/custom/plugins/` — user plugins; every `.lua` file here is **auto-imported** by lazy.nvim (via `{ import = 'custom.plugins' }`) and must return a `LazySpec` table
 
-> **`lazy-lock.json` is gitignored** (kickstart default). To pin plugin versions in your fork, remove `lazy-lock.json` from `nvim/.config/nvim/.gitignore` and commit it.
+> **`lazy-lock.json` is gitignored** (kickstart default). To pin plugin versions in your fork, remove `lazy-lock.json` from `config/editor/nvim/.config/nvim/.gitignore` and commit it.
 
 **JavaScript/TypeScript LSP**: `ts_ls` is enabled in the `servers` table and handles `gd`/hover/references for `.js` and `.ts` files. LWC projects need a `jsconfig.json` at the project root mapping virtual imports (`@salesforce/apex/*`, `@salesforce/schema/*`, `lwc`, etc.) to `[]` to suppress false "module not found" errors — see `tramontina-sf/jsconfig.json` for the template.
 
@@ -128,11 +128,11 @@ Add the formatter under `conform.nvim`'s `formatters_by_ft` table in `init.lua`.
 
 ## Custom Treesitter Queries
 
-`nvim/.config/nvim/queries/apex/` contains custom treesitter queries for the Apex language (currently `folds.scm`). Place additional `.scm` files there to extend treesitter behavior for Apex.
+`config/editor/nvim/.config/nvim/queries/apex/` contains custom treesitter queries for the Apex language (currently `folds.scm`). Place additional `.scm` files there to extend treesitter behavior for Apex.
 
 ## Custom Lua Modules
 
-`nvim/.config/nvim/lua/custom/` holds two kinds of Lua code:
+`config/editor/nvim/.config/nvim/lua/custom/` holds two kinds of Lua code:
 - `plugins/` — lazy.nvim plugin specs (auto-imported, must return a `LazySpec` table)
 - standalone modules — plain Lua modules required explicitly; e.g., `apex_foldtext.lua` provides syntax-highlighted fold text for Apex files (referenced via `vim.wo.foldtext = "v:lua.require('custom.apex_foldtext').foldtext()"` in `salesforce.lua`)
 
@@ -145,7 +145,7 @@ Add the formatter under `conform.nvim`'s `formatters_by_ft` table in `init.lua`.
 
 ## Matugen Dynamic Theming
 
-`nvim/.config/nvim/lua/matugen.lua` + `lua/plugins/base16.lua` — optional dynamic color scheme driven by [matugen](https://github.com/InioX/matugen).
+`config/editor/nvim/.config/nvim/lua/matugen.lua` + `lua/plugins/base16.lua` — optional dynamic color scheme driven by [matugen](https://github.com/InioX/matugen).
 - Sends `SIGUSR1` to the Neovim process to hot-reload colors without restarting
 - `lua/plugins/` is **not** auto-imported by lazy.nvim (unlike `lua/custom/plugins/`) — files there must be explicitly required
 
@@ -174,7 +174,7 @@ Add the formatter under `conform.nvim`'s `formatters_by_ft` table in `init.lua`.
 
 ## Shell / Prompt
 
-- **Fish** (`fish/.config/fish/config.fish`): sources CachyOS base config, activates `mise`, then initializes oh-my-posh with the `catppuccin_mocha` theme fetched from the upstream URL
+- **Fish** (`config/shell/fish/.config/fish/config.fish`): sources CachyOS base config, activates `mise`, then initializes oh-my-posh with the `catppuccin_mocha` theme fetched from the upstream URL
   - `conf.d/` — drop additional `.fish` files here for auto-sourced configs (e.g., tool activations, path additions)
   - `functions/` — custom fish functions; each `<name>.fish` file auto-defines the `<name>` command
   - `completions/` — custom tab-completion scripts
@@ -185,7 +185,7 @@ Add the formatter under `conform.nvim`'s `formatters_by_ft` table in `init.lua`.
 
 ## WezTerm
 
-Tracked at `wezterm/.config/wezterm/wezterm.lua`. Key settings:
+Tracked at `config/terminal/wezterm/.config/wezterm/wezterm.lua`. Key settings:
 - **Color scheme**: `"Tokyo Night"` (matches Neovim's tokyonight-night)
 - **Font size**: 14, **line height**: 1.2
 - **Tab bar**: plain style (`use_fancy_tab_bar = false`), positioned at bottom, hidden when only one tab open

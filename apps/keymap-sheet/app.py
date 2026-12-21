@@ -25,7 +25,7 @@ import mangohud as mh  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 SETTINGS = os.path.join(HERE, "settings.json")
-MANGOHUD = os.path.join(REPO, "mangohud", ".config", "MangoHud", "MangoHud.conf")
+MANGOHUD = os.path.join(REPO, "config", "gaming", "mangohud", ".config", "MangoHud", "MangoHud.conf")
 APPEARANCE = {"app": "Appearance", "description": "theme auto noctalia tokyo night opacity transparency"}
 HELD = (
     (Gdk.ModifierType.CONTROL_MASK, "CTRL"),

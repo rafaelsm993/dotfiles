@@ -6,8 +6,8 @@ for name in hermes hermes-live
     chmod +x $t/bin/$name
 end
 set -gx PATH $t/bin /usr/bin /bin
-source $DOTFILES_TEST_ROOT/fish/.config/fish/functions/hermes.fish
-source $DOTFILES_TEST_ROOT/fish/.config/fish/functions/trismegistus.fish
+source $DOTFILES_TEST_ROOT/config/shell/fish/.config/fish/functions/hermes.fish
+source $DOTFILES_TEST_ROOT/config/shell/fish/.config/fish/functions/trismegistus.fish
 function fail -a why
     echo "FAIL hermes-live: $why"
     rm -rf $t

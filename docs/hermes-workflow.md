@@ -74,7 +74,7 @@ Sources read, not driven by a live key press in a test.
 
 ## Completion
 
-- **Shell:** `fish/.config/fish/completions/hermes.fish` loads Hermes' own
+- **Shell:** `config/shell/fish/.config/fish/completions/hermes.fish` loads Hermes' own
   `hermes completion fish` output, cached in `~/.cache/fish` and refreshed
   weekly. `trismegistus` completes like `hermes`.
 - **Neovim inline suggestions:** Hermes has no inline-completion provider.

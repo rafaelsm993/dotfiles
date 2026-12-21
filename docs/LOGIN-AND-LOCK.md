@@ -91,7 +91,7 @@ user-driven lock/unlock and suspend/resume acceptance.
 ## Session lock (Super+Escape)
 
 With the `rei` preset selected, `dotfiles-lock` shows the animated Rei lock (Quickshell,
-`screen-themes/.config/quickshell/dotfiles-lock`, PAM `pam_unix` only); every other preset uses
+`config/desktop/screen-themes/.config/quickshell/dotfiles-lock`, PAM `pam_unix` only); every other preset uses
 Noctalia's lock with the preset still. If the Rei lock cannot confirm a secure lock within 5 s,
 Noctalia's lock is used instead. Super+Escape and Noctalia's idle `lock` behaviour
 (`action = 'command'`) both call it; suspend always uses Noctalia's lock.
@@ -161,7 +161,7 @@ A successful QML preview or mocked test suite proves none of those authenticatio
   The core directory contains shared upstream runtime/import/font files.
 - `/etc/sddm.conf.d/80-dotfiles-silent.conf`: native Qt import/input environment.
 - `/etc/sddm.conf.d/90-dotfiles-screen-theme.conf`: selection written atomically under flock.
-- `noctalia/.config/noctalia/lockscreen.toml`: native visual defaults and fresh-account anime
+- `config/desktop/noctalia/.config/noctalia/lockscreen.toml`: native visual defaults and fresh-account anime
   wallpaper. This is **TOML**, not the old QML-shell `settings.json`.
 - `/var/lib/dotfiles-screen-themes/backup/`: root-private before-image of existing greetd/SDDM
   config and the display-manager symlink. The `complete` marker protects it from rerun resets.

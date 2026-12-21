@@ -7,7 +7,7 @@ function phase_mise
     end
 
     if not test -f $HOME/.config/mise/config.toml
-        if test $DOTFILES_DRY_RUN -eq 1; and test -f $REPO_ROOT/mise/.config/mise/config.toml
+        if test $DOTFILES_DRY_RUN -eq 1; and test -f $REPO_ROOT/config/shell/mise/.config/mise/config.toml
             log_info "~/.config/mise/config.toml arrives with the stow phase"
         else
             log_error "no ~/.config/mise/config.toml - run the stow phase first"

@@ -123,6 +123,14 @@ flatpak list --installation=apps-drive --app      # desktop apps, if the FILES d
 
 ## Step 6 — Projects and Hermes (opt-in)
 
+Unlock the restored key **on the newly installed machine**, after a new login:
+
+```sh
+env SSH_AUTH_SOCK=/run/user/1000/ssh-agent.socket ssh-add ~/.ssh/id_ed25519_github
+```
+
+Then run the project phase:
+
 ```sh
 ./bootstrap.fish --only projects
 ```
@@ -130,6 +138,10 @@ flatpak list --installation=apps-drive --app      # desktop apps, if the FILES d
 No web login: the `git` phase restored `~/.ssh/id_ed25519_github` from `<FILES>/Backups/ssh`.
 The first clone asks for the key's passphrase once; the user ssh-agent keeps it until logout.
 Pushes to `https://github.com/...` remotes go over SSH automatically (`pushInsteadOf`).
+
+The complete one-time generation, public-key registration and separate backup commands
+are in [README: Prepare the GitHub key once](../README.md#prepare-the-github-key-once-before-reinstalling).
+Private keys never belong in this repo; `config/shell/ssh/` contains only SSH configuration.
 
 **GitHub key (once ever, on a working machine):** `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_github`
 (with a passphrase), add the `.pub` at https://github.com/settings/ssh/new, then copy both files to

@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-HUD = ROOT / 'mangohud/.config/MangoHud'
+HUD = ROOT / 'config/gaming/mangohud/.config/MangoHud'
 
 
 def options(text):

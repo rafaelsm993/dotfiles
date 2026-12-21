@@ -37,7 +37,7 @@ db2319700503  # 137-hunterxhunter.txt
 69617d38db70  # 148-asuka.txt
 d69cd572d47a  # 149-funny-dot-art.txt
 
-# Removed by hand from fastfetch/.config/fastfetch/ascii (kept out of re-imports).
+# Removed by hand from config/shell/fastfetch/.config/fastfetch/ascii (kept out of re-imports).
 d13da57a7aa7  # 002-spyxfamily.txt
 6eba7ac68532  # 005-cat.txt
 897fde90e4bd  # 006-lucky-star.txt

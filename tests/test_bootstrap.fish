@@ -109,7 +109,7 @@ function test_yazi_config_is_stowed_on_both_profiles
         assert_contains 'stowed yazi' $out; or return 1
         assert_contains 'stowed hermes-live' $out; or return 1
     end
-    grep -q '^image_bound = \[20000, 20000\]' $REPO_ROOT/yazi/.config/yazi/yazi.toml; or return 1
+    grep -q '^image_bound = \[20000, 20000\]' $REPO_ROOT/config/terminal/yazi/.config/yazi/yazi.toml; or return 1
     # Neovim's terminal cannot show images: chafa draws them as text there.
     grep -Fxq chafa $REPO_ROOT/scripts/packages.txt
 end
@@ -117,7 +117,7 @@ end
 function test_desktop_stows_hardware_hub_launchers
     set -l out (_boot --dry-run --profile desktop --only stow)
     assert_contains 'stowed hardware-hubs' $out; or return 1
-    set -l apps $REPO_ROOT/hardware-hubs/.local/share/applications
+    set -l apps $REPO_ROOT/config/apps/hardware-hubs/.local/share/applications
     grep -Fxq 'Exec=/usr/bin/vivaldi https://hub.aulacn.com/' $apps/aula-hub.desktop; or return 1
     grep -Fxq 'Exec=/usr/bin/vivaldi https://hub.rapoo.com/' $apps/rapoo-hub.desktop
 end
@@ -145,7 +145,7 @@ function test_projects_restores_bruno_from_the_dedicated_repo
         return 1
     end
 
-    set -l workspace $REPO_ROOT/bruno/.config/bruno/default-workspace/workspace.yml
+    set -l workspace $REPO_ROOT/config/apps/bruno/.config/bruno/default-workspace/workspace.yml
     grep -Fxq '    path: "/mnt/FILES/Projects/apis-collection/Intelipost"' $workspace; or return 1
     grep -Fxq '    path: "/mnt/FILES/Projects/apis-collection/MarketingCloud-CurvaABC"' $workspace; or return 1
     assert_eq 2 (grep -c '^    path: ' $workspace)
@@ -273,7 +273,7 @@ function test_ssh_config_is_stowed_on_both_profiles
         set -l out (_boot --dry-run --profile $profile --only stow)
         assert_contains 'stowed ssh' $out; or return 1
     end
-    grep -Fxq '    IdentityFile ~/.ssh/id_ed25519_github' $REPO_ROOT/ssh/.ssh/config
+    grep -Fxq '    IdentityFile ~/.ssh/id_ed25519_github' $REPO_ROOT/config/shell/ssh/.ssh/config
 end
 
 function test_github_known_hosts_are_the_published_keys
@@ -282,4 +282,20 @@ function test_github_known_hosts_are_the_published_keys
     for line in (read_list $file)
         string match -q 'github.com *' -- $line; or return 1
     end
+end
+
+function test_categorized_stow_packages
+    for profile in desktop wsl
+        set -l out (_boot --dry-run --profile $profile --only stow)
+        assert_contains '--dir='$REPO_ROOT'/config/shell fish' $out; or return 1
+        assert_contains '--dir='$REPO_ROOT'/config/editor nvim' $out; or return 1
+        assert_contains 'stowed ssh' $out; or return 1
+    end
+    for pkg in fish nvim hypr vivaldi
+        test ! -e $REPO_ROOT/$pkg; or return 1
+    end
+end
+
+function test_categorized_keymap_settings_link_resolves_to_app_data
+    assert_eq (realpath $REPO_ROOT/apps/keymap-sheet/settings.json) (realpath $REPO_ROOT/config/apps/keymap-sheet/.config/dotfiles/settings.json)
 end

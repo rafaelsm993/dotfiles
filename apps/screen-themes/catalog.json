@@ -1,6 +1,6 @@
 [
-  {"id":"anime-sea","label":"Anime Sea","source":"wallpapers/Pictures/Wallpapers/Anime1.png"},
-  {"id":"moon-wreck","label":"Moon Wreck","source":"wallpapers/Pictures/Wallpapers/Anime3.png"},
-  {"id":"berserk","label":"Berserk","source":"wallpapers/Pictures/Wallpapers/Berserk.jpg"},
+  {"id":"anime-sea","label":"Anime Sea","source":"config/desktop/wallpapers/Pictures/Wallpapers/Anime1.png"},
+  {"id":"moon-wreck","label":"Moon Wreck","source":"config/desktop/wallpapers/Pictures/Wallpapers/Anime3.png"},
+  {"id":"berserk","label":"Berserk","source":"config/desktop/wallpapers/Pictures/Wallpapers/Berserk.jpg"},
   {"id":"rei","label":"Rei","source":"apps/screen-themes/assets/rei-3440x1440.png","video":"apps/screen-themes/assets/rei-3440x1440.mp4","config":"rei"}
 ]

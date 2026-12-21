@@ -300,7 +300,7 @@ Compare and delete once you're happy:
 
 ```bash
 ls -d ~/.config/*.pre-stow.*
-diff ~/.config/mise.pre-stow.*/config.toml ~/Code/dotfiles/mise/.config/mise/config.toml
+diff ~/.config/mise.pre-stow.*/config.toml ~/Code/dotfiles/config/shell/mise/.config/mise/config.toml
 ```
 
 **Boxes / question marks instead of icons**

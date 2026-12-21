@@ -152,7 +152,7 @@ class MangoHud(TempDirCase):
             mh.save_mangohud(self.conf, "Control_R+F2", raw)  # taken by the conf's own logging key
 
     def test_repo_conf_puts_every_mangohud_key_on_right_ctrl(self):
-        conf = REPO / "mangohud" / ".config" / "MangoHud" / "MangoHud.conf"
+        conf = REPO / "config/gaming/mangohud" / ".config" / "MangoHud" / "MangoHud.conf"
         chord, raw = mh.load_mangohud(conf)
         self.assertEqual(chord, "Control_R+F11")
         keys = [chord, *mh.mangohud_other_keys(raw).values()]
@@ -161,14 +161,14 @@ class MangoHud(TempDirCase):
         self.assertFalse(any(key.endswith("+F12") for key in keys), "F12 is Print on the Aula F75")
 
     def test_repo_conf_holds_the_default_and_starts_hidden(self):
-        conf = REPO / "mangohud" / ".config" / "MangoHud" / "MangoHud.conf"
+        conf = REPO / "config/gaming/mangohud" / ".config" / "MangoHud" / "MangoHud.conf"
         self.assertEqual(mh.load_mangohud(conf)[0], mh.MANGOHUD_DEFAULT)
         self.assertIsNone(mh.mangohud_problem(mh.MANGOHUD_DEFAULT))
         self.assertNotIn("F12", mh.MANGOHUD_DEFAULT, "F12 is Print on the Aula F75 (flameshot)")
         self.assertIn("no_display", conf.read_text().splitlines(), "every game starts with it hidden")
 
     def test_session_loads_mangohud_into_every_vulkan_game(self):
-        env_file = REPO / "uwsm" / ".config" / "uwsm" / "env"
+        env_file = REPO / "config/desktop/uwsm" / ".config" / "uwsm" / "env"
         out = subprocess.run(["/bin/sh", "-c", f'. "{env_file}"; echo "$MANGOHUD"'], capture_output=True,
                              text=True, env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}).stdout.strip()
         self.assertEqual(out, "1")
@@ -828,7 +828,7 @@ class Colours(TempDirCase):
         self.assertTrue(ks.effective_theme("auto", self.TOKYO).startswith("Tokyo Night ("))
 
 
-PACKAGE = REPO / "keymap-sheet" / ".local"
+PACKAGE = REPO / "config/apps/keymap-sheet" / ".local"
 LAUNCHER = PACKAGE / "bin" / "dotfiles-keymaps"
 DESKTOP = PACKAGE / "share" / "applications" / "dotfiles-keymaps.desktop"
 ICON = PACKAGE / "share" / "icons" / "hicolor" / "scalable" / "apps" / "dotfiles-keymaps.svg"
@@ -852,8 +852,9 @@ class Launcher(TempDirCase):
 
     def install(self, with_app=True):
         repo = self.dir / "my dot files"
-        target = repo / "keymap-sheet" / ".local" / "bin" / "dotfiles-keymaps"
+        target = repo / "config/apps/keymap-sheet" / ".local" / "bin" / "dotfiles-keymaps"
         target.parent.mkdir(parents=True)
+        (repo / "bootstrap.fish").touch()
         shutil.copy(LAUNCHER, target)
         if with_app:
             app = repo / "apps" / "keymap-sheet" / "app.py"
@@ -900,7 +901,7 @@ class DesktopEntry(unittest.TestCase):
     def test_app_launcher_session_finds_the_command(self):
         # Launchers (Noctalia) inherit the uwsm session PATH, not fish's; the
         # entry's bare Exec only resolves if ~/.local/bin is on it.
-        env_file = REPO / "uwsm" / ".config" / "uwsm" / "env"
+        env_file = REPO / "config/desktop/uwsm" / ".config" / "uwsm" / "env"
         with tempfile.TemporaryDirectory() as home:
             bin_dir = Path(home, ".local", "bin")
             bin_dir.mkdir(parents=True)

@@ -8,7 +8,7 @@ mkdir -p $arts
 printf 'ab\ncd\n' >$arts/001-small.txt
 printf '%s\n' (string repeat -n 60 x) >$arts/002-wide.txt
 printf 'e\n' >$arts/003-tiny.txt
-source $DOTFILES_TEST_ROOT/fish/.config/fish/functions/dotfiles_fastfetch.fish
+source $DOTFILES_TEST_ROOT/config/shell/fish/.config/fish/functions/dotfiles_fastfetch.fish
 
 function fastfetch
     echo $argv

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Vivaldi look and feel: export | restore | check (see apps/vivaldi/look.py).
+self=$(readlink -f -- "$0") || exit 1
+repo=$(dirname -- "$self")
+while [ "$repo" != / ] && [ ! -f "$repo/bootstrap.fish" ]; do repo=$(dirname -- "$repo"); done
+exec /usr/bin/python3 -B "$repo/apps/vivaldi/look.py" "$@"
