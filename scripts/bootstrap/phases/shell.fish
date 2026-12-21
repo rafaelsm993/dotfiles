@@ -70,6 +70,7 @@ end
 
 function phase_git
     log_info "Phase: git config"
+    github_ssh
 
     run git config --global init.defaultBranch main
     run git config --global core.autocrlf input
@@ -88,4 +89,47 @@ function phase_git
     else
         log_warn "git user.email unset - set it with: git config --global user.email you@example.com"
     end
+end
+
+# GitHub over SSH, no web login: the key comes from the FILES drive (encrypted with
+# a passphrase), pushes to https remotes go over SSH, and the user ssh-agent asks
+# for the passphrase once per login.
+function github_ssh
+    set -l name id_ed25519_github
+    set -l key $HOME/.ssh/$name
+    set -l backup
+    set -l mnt (drive_mount)
+    test -n "$mnt"; and set backup $mnt/Backups/ssh
+    set -q DOTFILES_SSH_BACKUP; and set backup $DOTFILES_SSH_BACKUP
+
+    if test -f $key
+        log_skip "GitHub SSH key present: $key"
+    else if test -n "$backup"; and test -f $backup/$name
+        run install -D -m 600 $backup/$name $key; or return 1
+        run install -m 644 $backup/$name.pub $key.pub; or return 1
+        run chmod 700 $HOME/.ssh
+        log_ok "GitHub SSH key restored from $backup"
+    else
+        log_warn "no GitHub SSH key: put $name and $name.pub in <FILES>/Backups/ssh (docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key'), then re-run --only git"
+    end
+
+    set -l known $HOME/.ssh/known_hosts
+    if test -f $known; and ssh-keygen -F github.com -f $known >/dev/null 2>&1
+        log_skip "github.com host keys already known"
+    else if test $DOTFILES_DRY_RUN -eq 1
+        log_info "would add GitHub's published host keys to $known"
+    else
+        mkdir -p $HOME/.ssh; and chmod 700 $HOME/.ssh
+        read_list $REPO_ROOT/scripts/github-known-hosts >>$known
+        log_ok "added GitHub's published host keys to $known"
+    end
+
+    # Fetch public repos over https; push everything to GitHub over SSH.
+    run git config --global url.git@github.com:.pushInsteadOf https://github.com/
+    if test $PROFILE = desktop
+        run systemctl --user enable --now ssh-agent.socket
+        # This run (before the next login) must use the agent too.
+        set -q SSH_AUTH_SOCK; or set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket
+    end
+    return 0
 end

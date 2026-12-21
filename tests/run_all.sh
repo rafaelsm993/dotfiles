@@ -11,7 +11,6 @@ export SF_NEOVIM_DX_DIR="$(realpath "${SF_NEOVIM_DX_DIR:-../sf-neovim-dx}")" SF_
 unset HERMES_HOME WAYLAND_DISPLAY DISPLAY
 mkdir -p "$TMPDIR" "$HOME" "$t/bin" "$t/run" "$t/conf/hypr"
 chmod 700 "$t/run"
-printf '%s\n' '#!/bin/sh' '[ "$*" = "auth token" ]' > "$t/bin/gh"
 printf '%s\n' '#!/bin/sh' 'exit 1' > "$t/bin/mountpoint"
 printf '%s\n' '#!/bin/sh' '[ "$1" = --version ] && echo fixture' > "$t/bin/hermes"
 chmod +x "$t/bin/"*

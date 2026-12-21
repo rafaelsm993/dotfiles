@@ -1,80 +1,7 @@
 {
- "account_values": {
-  "vivaldi": {
-   "downloads": {
-    "start_automatically": false
-   },
-   "keyboard": {
-    "shortcuts": {
-     "alt_opens_menu": true
-    }
-   },
-   "mail": {
-    "counters": {
-     "panel": {
-      "junk_enabled": true
-     }
-    },
-    "mailto_in_vivaldi": true,
-    "preferred_rendering": 0,
-    "search_sort_order": 0,
-    "view_dimensions": {
-     "height": 240,
-     "width": 571,
-     "width_wide": 600
-    }
-   },
-   "notes": {
-    "creation": {
-     "show_panel": false
-    }
-   },
-   "quick_commands": {
-    "first_run_tip_dismissed": true
-   },
-   "sessions": {
-    "dialog": {
-     "sorting": {
-      "sortField": "name",
-      "sortOrder": 3
-     }
-    }
-   },
-   "tabs": {
-    "bar": {
-     "width": 260
-    },
-    "cycle_by_recent_order": false,
-    "new_page": {
-     "link": 0
-    },
-    "stacking": {
-     "prefer_dotted": true
-    }
-   },
-   "translate": {
-    "enabled": true
-   },
-   "webpages": {
-    "spatial_navigation": {
-     "enabled": true
-    }
-   },
-   "workspaces": {
-    "button": {
-     "show_name": false
-    }
-   }
-  }
- },
- "browser": {
-  "theme": {
-   "saved_local_theme": "CAAQAEgB"
-  }
- },
  "vivaldi": {
   "address_bar": {
-   "show_search_suggestions_warning": 79,
+   "show_search_suggestions_warning": 80,
    "visible": false
   },
   "appearance": {
@@ -173,6 +100,13 @@
    ],
    "version": 1
   },
+  "context_dialogs": {
+   "seen": {
+    "EnableCalendarContextDialog": false,
+    "EnableMailContextDialog": false,
+    "EnableSyncContextDialog": false
+   }
+  },
   "dashboard": {
    "columns": 4,
    "widgets": [
@@ -210,6 +144,14 @@
     }
    ]
   },
+  "downloads": {
+   "start_automatically": false
+  },
+  "keyboard": {
+   "shortcuts": {
+    "alt_opens_menu": true
+   }
+  },
   "layouts": {
    "saved": [
     {
@@ -230,7 +172,6 @@
      "statusBar": "on",
      "tabBar": "top",
      "tabStacks": "substrip",
-     "timestamp": 1797788933473.0,
      "title": "Saved",
      "toolbars": {
       "panel": [
@@ -283,6 +224,26 @@
     }
    ],
    "selected": "autohide"
+  },
+  "mail": {
+   "counters": {
+    "panel": {
+     "junk_enabled": true
+    }
+   },
+   "mailto_in_vivaldi": true,
+   "preferred_rendering": 0,
+   "search_sort_order": 0,
+   "view_dimensions": {
+    "height": 240,
+    "width": 571,
+    "width_wide": 600
+   }
+  },
+  "notes": {
+   "creation": {
+    "show_panel": false
+   }
   },
   "panels": {
    "elements": [
@@ -389,6 +350,18 @@
     "width": 260
    }
   },
+  "quick_commands": {
+   "first_run_tip_dismissed": true
+  },
+  "sessions": {
+   "dialog": {
+    "sorting": {
+     "sortField": "name",
+     "sortOrder": 3
+    }
+   },
+   "save_version": 1
+  },
   "settings": {
    "size": {
     "height": 1386,
@@ -411,9 +384,14 @@
     "position": 0,
     "width": 260
    },
+   "cycle_by_recent_order": false,
+   "new_page": {
+    "link": 0
+   },
    "stacking": {
     "mode": 2,
-    "open_accordions": []
+    "open_accordions": [],
+    "prefer_dotted": true
    }
   },
   "theme": {
@@ -502,6 +480,19 @@
     "AddressField",
     "Spacer"
    ]
+  },
+  "translate": {
+   "enabled": true
+  },
+  "webpages": {
+   "spatial_navigation": {
+    "enabled": true
+   }
+  },
+  "workspaces": {
+   "button": {
+    "show_name": false
+   }
   }
  }
 }

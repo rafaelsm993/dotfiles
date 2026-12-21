@@ -137,7 +137,7 @@ end
 
 function test_projects_restores_bruno_from_the_dedicated_repo
     set -l out (_boot --dry-run --profile desktop --only projects)
-    if not string match -q -- '*gh repo clone rafaelsm993/apis-collection */Projects/apis-collection' $out
+    if not string match -q -- '*git clone git@github.com:rafaelsm993/apis-collection.git */Projects/apis-collection' $out
         assert_contains 'apis-collection already cloned' $out; or return 1
     end
     if string match -q -- '*tramontina-sf-intelipost*' $out
@@ -227,7 +227,7 @@ end
 
 function test_projects_clones_sf_neovim_dx_next_to_dotfiles
     set -l out (_boot --dry-run --profile desktop --only projects)
-    if not string match -q -- '*gh repo clone rafaelsm993/sf-neovim-dx */Projects/sf-neovim-dx' $out
+    if not string match -q -- '*git clone git@github.com:rafaelsm993/sf-neovim-dx.git */Projects/sf-neovim-dx' $out
         assert_contains 'sf-neovim-dx already cloned' $out; or return 1
     end
     for profile in desktop wsl
@@ -236,5 +236,50 @@ function test_projects_clones_sf_neovim_dx_next_to_dotfiles
             echo '    stow still manages the old in-repo plugin mirror'
             return 1
         end
+    end
+end
+
+function test_projects_clone_over_ssh_without_gh_login
+    set -l out (_boot --dry-run --profile desktop --only projects)
+    assert_contains 'Phase: projects' $out; or return 1
+    if string match -q -- '*gh auth*' $out; or string match -q -- '*gh repo clone*' $out
+        echo '    projects still depends on a gh web login'
+        return 1
+    end
+    assert_contains 'id_ed25519_github' $out
+end
+
+function test_git_phase_restores_github_ssh_key_from_the_drive
+    set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
+    echo fixture >$backup/id_ed25519_github
+    echo fixture-pub >$backup/id_ed25519_github.pub
+    set -l out (env DOTFILES_SSH_BACKUP=$backup fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only git 2>&1)
+    rm -rf $backup
+    assert_contains "install -D -m 600 $backup/id_ed25519_github $HOME/.ssh/id_ed25519_github" $out; or return 1
+    assert_contains "install -m 644 $backup/id_ed25519_github.pub $HOME/.ssh/id_ed25519_github.pub" $out; or return 1
+    assert_contains "would add GitHub's published host keys" $out; or return 1
+    assert_contains 'git config --global url.git@github.com:.pushInsteadOf https://github.com/' $out; or return 1
+    assert_contains 'systemctl --user enable --now ssh-agent.socket' $out
+end
+
+function test_git_phase_explains_a_missing_github_key
+    set -l out (_boot --dry-run --profile desktop --only git)
+    assert_contains 'no GitHub SSH key' $out; or return 1
+    assert_contains 'Backups/ssh' $out
+end
+
+function test_ssh_config_is_stowed_on_both_profiles
+    for profile in wsl desktop
+        set -l out (_boot --dry-run --profile $profile --only stow)
+        assert_contains 'stowed ssh' $out; or return 1
+    end
+    grep -Fxq '    IdentityFile ~/.ssh/id_ed25519_github' $REPO_ROOT/ssh/.ssh/config
+end
+
+function test_github_known_hosts_are_the_published_keys
+    set -l file $REPO_ROOT/scripts/github-known-hosts
+    assert_eq 3 (read_list $file | count); or return 1
+    for line in (read_list $file)
+        string match -q 'github.com *' -- $line; or return 1
     end
 end

@@ -1,5 +1,5 @@
 # Cloned by the opt-in "projects" phase into /mnt/FILES/Projects when the FILES
-# drive is mounted, else ~/Projects (needs: gh auth login).
+# drive is mounted, else ~/Projects (needs the GitHub SSH key the git phase restores).
 # dir|github owner/repo|mise tools for mise.local.toml (tool=version, space separated)|prepare command|worktrees (dir=branch, space separated, next to the clone)
 dotfiles|rafaelsm993/dotfiles||
 # Neovim Salesforce plugin; the dotfiles load it from here (nvim/.config/nvim/lua/custom/plugins/salesforce_sf.lua).

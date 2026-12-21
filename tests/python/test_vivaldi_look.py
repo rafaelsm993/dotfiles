@@ -27,6 +27,8 @@ def preferences():
             'theme': {'schedule': {'o_s': {'dark': 't1', 'light': 'Vivaldi1'}}},
             'tabs': {'bar': {'position': 'left'}},
             'panels': {'position': 'left'},
+            'context_dialogs': {'seen': ['auto_hide']},
+            'layouts': {'saved': [{'id': 'l1', 'tabBar': 'top', 'timestamp': 1797788933473.0}]},
             'system': {'desktop_theme_color': 1, 'search_engine': 'private'},
             'vivaldi_account': {'username': 'fixtureuser', 'refresh_token': 'SECRET-REFRESH'},
             'geolocation': {'list': ['private']},
@@ -34,6 +36,7 @@ def preferences():
         },
         'account_values': {'vivaldi': {
             'keyboard': {'shortcuts': {'alt_opens_menu': True}},
+            'tabs': {'bar': {'width': 260}},
             'bookmarks': {'deleted_partners': ['private']},
             'startup': {'active_days': [3]},
         }},
@@ -64,12 +67,14 @@ class LookAndFeel(unittest.TestCase):
         self.module.export(self.profile, self.data)
         text = (self.data / 'look-and-feel.json').read_text()
         look = json.loads(text)
-        self.assertEqual(sorted(look), ['account_values', 'browser', 'vivaldi'])
-        self.assertEqual(sorted(look['vivaldi']), ['panels', 'system', 'tabs', 'theme', 'themes'])
+        # One local layer: a browser that is not signed in to Sync drops account_values.
+        self.assertEqual(sorted(look), ['vivaldi'])
+        self.assertEqual(sorted(look['vivaldi']), ['context_dialogs', 'keyboard', 'layouts', 'panels', 'system', 'tabs', 'theme', 'themes'])
         self.assertEqual(look['vivaldi']['system'], {'desktop_theme_color': 1})
-        self.assertEqual(look['account_values'], {'vivaldi': {'keyboard': {'shortcuts': {'alt_opens_menu': True}}}})
-        self.assertEqual(look['browser'], {'theme': {'saved_local_theme': 'CAAQAEgB'}})
-        for private in ('SECRET-REFRESH', 'fixtureuser', 'geolocation', 'deleted_partners', 'active_days', 'password', 'window_placement'):
+        self.assertEqual(look['vivaldi']['keyboard'], {'shortcuts': {'alt_opens_menu': True}})
+        self.assertEqual(look['vivaldi']['tabs'], {'bar': {'position': 'left', 'width': 260}})  # account layer wins
+        for private in ('SECRET-REFRESH', 'fixtureuser', 'geolocation', 'deleted_partners', 'active_days', 'password',
+                        'window_placement', 'saved_local_theme', 'timestamp'):
             self.assertNotIn(private, text)
         self.assertEqual((self.data / 'VivaldiThumbnails' / IMAGE).read_bytes(), b'GIF89a fixture')
 
@@ -91,21 +96,42 @@ class LookAndFeel(unittest.TestCase):
         (self.profile / 'VivaldiThumbnails' / IMAGE).unlink()
         self.assertEqual(self.module.restore(self.profile, self.data), 'restored')
         prefs = self.prefs()
-        self.assertEqual(prefs['vivaldi']['tabs'], {'bar': {'position': 'left'}})
+        self.assertEqual(prefs['vivaldi']['tabs'], {'bar': {'position': 'left', 'width': 260}})
         self.assertEqual(prefs['vivaldi']['themes']['user'][0]['name'], 'Fixture')
         self.assertEqual(prefs['vivaldi']['vivaldi_account']['refresh_token'], 'SECRET-REFRESH')
         self.assertEqual(prefs['vivaldi']['system']['search_engine'], 'private')
         self.assertTrue((self.profile / 'Preferences.before-look-restore').is_file())
         self.assertTrue((self.profile / 'VivaldiThumbnails' / IMAGE).is_file())
-        self.assertEqual(self.module.differences(self.module.load_look(self.data), prefs), [])
+        self.assertEqual(self.module.mismatches(self.module.load_look(self.data), prefs), [])
 
     def test_restore_seeds_a_profile_vivaldi_has_never_opened(self):
         self.module.export(self.profile, self.data)
         fresh = self.dir / 'fresh/Default'
         self.assertEqual(self.module.restore(fresh, self.data), 'restored')
-        self.assertEqual(json.loads((fresh / 'Preferences').read_text()), self.module.load_look(self.data))
+        self.assertEqual(self.module.mismatches(self.module.load_look(self.data), json.loads((fresh / 'Preferences').read_text())), [])
         self.assertTrue((fresh / 'VivaldiThumbnails' / IMAGE).is_file())
         self.assertFalse((fresh / 'Preferences.before-look-restore').exists())
+
+    def test_fresh_profile_skips_the_welcome_wizard_that_would_override_the_layout(self):
+        self.module.export(self.profile, self.data)
+        fresh = self.dir / 'fresh/Default'
+        self.module.restore(fresh, self.data)
+        vivaldi = json.loads((fresh / 'Preferences').read_text())['vivaldi']
+        self.assertIs(vivaldi['startup']['has_seen_welcome_page'], True)
+        self.assertEqual(vivaldi['startup']['has_seen_feature'], 1)  # what actually stops the wizard
+        for page in ('layouts', 'import_data', 'a11y_settings', 'mail_setup'):
+            self.assertIn(page, vivaldi['welcome']['read_pages'])
+        self.assertEqual(self.module.mismatches(self.module.load_look(self.data), {'vivaldi': vivaldi}), [])
+
+    def test_used_profile_keeps_its_own_welcome_state(self):
+        self.module.export(self.profile, self.data)
+        mine = self.prefs()
+        mine['vivaldi']['welcome'] = {'read_pages': ['intro']}
+        self.write_prefs(mine)
+        (self.profile / '.dotfiles-look-and-feel').unlink()
+        self.module.restore(self.profile, self.data)
+        self.assertEqual(self.prefs()['vivaldi']['welcome'], {'read_pages': ['intro']})
+        self.assertNotIn('has_seen_welcome_page', self.prefs()['vivaldi'].get('startup', {}))
 
     def test_rerun_keeps_local_changes_until_a_new_export_or_force(self):
         self.module.export(self.profile, self.data)
@@ -116,7 +142,7 @@ class LookAndFeel(unittest.TestCase):
         self.assertEqual(self.module.restore(self.profile, self.data), 'unchanged since the last restore - keeping local changes')
         self.assertEqual(self.prefs()['vivaldi']['tabs'], {'bar': {'position': 'bottom'}})
         self.assertEqual(self.module.restore(self.profile, self.data, force=True), 'restored')
-        self.assertEqual(self.prefs()['vivaldi']['tabs'], {'bar': {'position': 'left'}})
+        self.assertEqual(self.prefs()['vivaldi']['tabs'], {'bar': {'position': 'left', 'width': 260}})
 
     def test_backup_of_the_original_preferences_is_never_overwritten(self):
         self.module.export(self.profile, self.data)
@@ -124,6 +150,30 @@ class LookAndFeel(unittest.TestCase):
         self.module.restore(self.profile, self.data)
         self.module.restore(self.profile, self.data, force=True)
         self.assertEqual((self.profile / 'Preferences.before-look-restore').read_text(), original)
+
+    def test_account_layer_settings_land_in_the_local_layer_of_a_fresh_profile(self):
+        self.module.export(self.profile, self.data)
+        fresh = self.dir / 'fresh/Default'
+        self.module.restore(fresh, self.data)
+        prefs = json.loads((fresh / 'Preferences').read_text())
+        self.assertNotIn('account_values', prefs)
+        self.assertEqual(prefs['vivaldi']['keyboard'], {'shortcuts': {'alt_opens_menu': True}})
+
+    def test_export_restore_export_round_trip_is_identical(self):
+        self.module.export(self.profile, self.data)
+        fresh = self.dir / 'fresh/Default'
+        self.module.restore(fresh, self.data)
+        again = self.dir / 'again'
+        self.module.export(fresh, again)
+        self.assertEqual((again / 'look-and-feel.json').read_text(), (self.data / 'look-and-feel.json').read_text())
+
+    def test_layout_timestamps_are_not_exported_or_compared(self):
+        self.module.export(self.profile, self.data)
+        restamped = self.prefs()
+        restamped['vivaldi']['layouts']['saved'][0]['timestamp'] = 1797800206926.0
+        self.assertEqual(self.module.mismatches(self.module.load_look(self.data), restamped), [])
+        restamped['vivaldi']['layouts']['saved'][0]['tabBar'] = 'left'
+        self.assertEqual(self.module.mismatches(self.module.load_look(self.data), restamped), ['vivaldi.layouts.saved'])
 
     def test_restore_refuses_while_vivaldi_is_running(self):
         self.module.export(self.profile, self.data)

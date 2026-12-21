@@ -24,28 +24,60 @@ SETTINGS = 'look-and-feel.json'
 IMAGES = 'VivaldiThumbnails'
 MARKER = '.dotfiles-look-and-feel'
 BACKUP = 'Preferences.before-look-restore'
-LOOK_KEYS = ('address_bar', 'appearance', 'auto_hide', 'chained_commands', 'dashboard', 'layouts', 'panels',
-             'settings', 'startpage', 'status_bar', 'tabs', 'theme', 'themes', 'toolbars')
+# vivaldi.* settings that make up the look and feel. Some live in the Sync account
+# layer on a signed-in profile and in the local layer elsewhere; both are read.
+LOOK_KEYS = ('address_bar', 'appearance', 'auto_hide', 'chained_commands', 'context_dialogs', 'dashboard', 'downloads', 'keyboard',
+             'layouts', 'mail', 'notes', 'panels', 'quick_commands', 'sessions', 'settings', 'startpage',
+             'status_bar', 'tabs', 'theme', 'themes', 'toolbars', 'translate', 'webpages', 'workspaces')
 ACCOUNT_SKIP = ('bookmarks', 'startup')  # bookmark bookkeeping and usage statistics
+# A never-opened profile would start Vivaldi's welcome wizard, whose layout page
+# overrides the restored tab bar and stacking. Vivaldi 8.3 opens it until
+# startup.has_seen_feature reaches the newest welcome feature (1 = mail), and then
+# at the first page missing from read_pages (page keys from its bundle.js).
+# Seeded on fresh profiles only; a used profile keeps its own state.
+WELCOME_PAGES = ['intro', 'a11y_settings', 'account', 'control', 'import_data', 'tracker_and_ad', 'layouts',
+                 'personalize', 'panel_internal', 'panel_apps', 'welcome_feature_amount', 'mail_setup']
+WELCOME_SEEN = {'vivaldi': {
+    'startup': {'has_seen_welcome_page': True, 'has_seen_feature': 1},
+    'welcome': {'read_pages': WELCOME_PAGES, 'seen_pages': WELCOME_PAGES},
+}}
+VOLATILE = ('timestamp',)  # Vivaldi re-stamps a layout every time it applies it
 FORBIDDEN = re.compile(r'token|password|cookie|secret|@', re.IGNORECASE)
 THUMBNAIL = re.compile(r'^chrome://vivaldi-data/thumbnail/([A-Za-z0-9._-]+)$')
 
 
+def without_volatile(value):
+    if isinstance(value, dict):
+        return {key: without_volatile(item) for key, item in value.items() if key not in VOLATILE}
+    if isinstance(value, list):
+        return [without_volatile(item) for item in value]
+    return value
+
+
+def account_layer(prefs):
+    return {key: value for key, value in prefs.get('account_values', {}).get('vivaldi', {}).items()
+            if key not in ACCOUNT_SKIP}
+
+
+def effective(prefs):
+    """Vivaldi settings as the browser applies them: the Sync account layer overrides the local one."""
+    vivaldi = copy.deepcopy(prefs.get('vivaldi', {}))
+    merge(vivaldi, account_layer(prefs))
+    return vivaldi
+
+
 def look_of(prefs):
-    """The allowlisted look-and-feel subset of a Preferences dict."""
-    vivaldi = prefs.get('vivaldi', {})
-    look = {'vivaldi': {key: vivaldi[key] for key in LOOK_KEYS if key in vivaldi}}
+    """The allowlisted look-and-feel subset of a Preferences dict, as one local layer.
+
+    A browser that is not signed in to Sync drops account_values, so account-layer
+    settings are exported (and restored) as ordinary local settings.
+    """
+    vivaldi = effective(prefs)
+    look = {key: vivaldi[key] for key in LOOK_KEYS if key in vivaldi}
     color = vivaldi.get('system', {}).get('desktop_theme_color')
     if color is not None:
-        look['vivaldi']['system'] = {'desktop_theme_color': color}
-    account = {key: value for key, value in prefs.get('account_values', {}).get('vivaldi', {}).items()
-               if key not in ACCOUNT_SKIP}
-    if account:
-        look['account_values'] = {'vivaldi': account}
-    theme = prefs.get('browser', {}).get('theme')
-    if theme is not None:
-        look['browser'] = {'theme': theme}
-    return look
+        look['system'] = {'desktop_theme_color': color}
+    return {'vivaldi': without_volatile(look)}
 
 
 def images_of(look):
@@ -113,9 +145,14 @@ def differences(want, have, path=''):
         here = path + '.' + key if path else key
         if isinstance(value, dict) and isinstance(have.get(key), dict):
             found += differences(value, have[key], here)
-        elif key not in have or have[key] != value:
+        elif key not in have or without_volatile(have[key]) != value:
             found.append(here)
     return found
+
+
+def mismatches(look, prefs):
+    """Exported settings whose effective value in a Preferences dict differs."""
+    return differences(look, {'vivaldi': effective(prefs)})
 
 
 def restore(profile, data, force=False):
@@ -126,7 +163,7 @@ def restore(profile, data, force=False):
         return 'unchanged since the last restore - keeping local changes'
     path = profile / 'Preferences'
     profile.mkdir(parents=True, exist_ok=True)
-    prefs = {}
+    prefs = copy.deepcopy(WELCOME_SEEN)
     if path.is_file():
         prefs = json.loads(path.read_text())
         if not (profile / BACKUP).exists():  # keep the very first, pre-dotfiles copy
@@ -162,7 +199,7 @@ def main(argv=None):
         print('exported Vivaldi look and feel to', args.data)
         return 0
     if args.action == 'check':
-        found = differences(load_look(args.data), json.loads((args.profile / 'Preferences').read_text()))
+        found = mismatches(load_look(args.data), json.loads((args.profile / 'Preferences').read_text()))
         for path in found:
             print('differs: ' + path)
         if not found:

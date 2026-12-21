@@ -1,15 +1,15 @@
 function phase_projects
     log_info "Phase: projects"
 
-    if not have gh
-        log_error "gh not installed - run the packages phase first"
-        return 1
-    end
-    # `gh auth token` reads the stored login locally; `gh auth status` calls
-    # the API and fails on a flaky connection even when logged in.
-    if not gh auth token >/dev/null 2>&1
-        log_error "not logged into GitHub - run: gh auth login && gh auth setup-git"
-        return 1
+    # Private repos clone over SSH with the key the git phase restored; no web login.
+    set -l key $HOME/.ssh/id_ed25519_github
+    if not test -f $key
+        if test $DOTFILES_DRY_RUN -eq 1
+            log_warn "no GitHub SSH key yet ($key) - the git phase restores it from the FILES drive"
+        else
+            log_error "no GitHub SSH key ($key) - run: ./bootstrap.fish --only git (see docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key')"
+            return 1
+        end
     end
 
     # A4a: on the FILES drive when mounted (survives a reinstall), else home.
@@ -31,7 +31,7 @@ function phase_projects
             continue
         else if test -d $dir/.git
             log_skip "$f[1] already cloned"
-        else if not run retry 3 gh repo clone $repo $dir
+        else if not run retry 3 git clone git@github.com:$repo.git $dir
             log_error "$f[1]: clone of $repo failed"
             set failures (math $failures + 1)
             continue

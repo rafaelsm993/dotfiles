@@ -52,7 +52,7 @@ Then:
 ```sh
 ./bootstrap.sh --dry-run     # preview - changes nothing
 ./bootstrap.sh               # do it (profile auto-detected: desktop)
-gh auth login && gh auth setup-git
+# GitHub over SSH: key restored from <FILES>/Backups/ssh by the git phase (docs/FRESH-INSTALL-DESKTOP.md)
 ./bootstrap.fish --only projects --with hermes
 ```
 

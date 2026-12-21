@@ -30,7 +30,7 @@ function bootstrap_run
     echo "  - Authenticate Salesforce orgs:  sf org login web --alias DEV"
     echo "  - Set your git identity if unset: git config --global user.email you@example.com"
     if test $PROFILE = desktop
-        echo "  - Projects: gh auth login && gh auth setup-git, then ./bootstrap.fish --only projects"
+        echo "  - Projects: ./bootstrap.fish --only projects (asks the GitHub key passphrase once)"
         echo "  - tauri-app: copy .env.example to .env and fill TMDB_API_KEY / RAWG_API_KEY"
         echo "  - Android (optional): open Android Studio once to install the SDK into ~/Android/Sdk"
         echo "  - Hermes: put a 'hermes backup' zip in /mnt/FILES/Backups/hermes, then ./bootstrap.fish --only hermes"

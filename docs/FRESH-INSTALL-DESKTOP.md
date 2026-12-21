@@ -124,10 +124,17 @@ flatpak list --installation=apps-drive --app      # desktop apps, if the FILES d
 ## Step 6 — Projects and Hermes (opt-in)
 
 ```sh
-gh auth login
-gh auth setup-git
 ./bootstrap.fish --only projects
 ```
+
+No web login: the `git` phase restored `~/.ssh/id_ed25519_github` from `<FILES>/Backups/ssh`.
+The first clone asks for the key's passphrase once; the user ssh-agent keeps it until logout.
+Pushes to `https://github.com/...` remotes go over SSH automatically (`pushInsteadOf`).
+
+**GitHub key (once ever, on a working machine):** `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_github`
+(with a passphrase), add the `.pub` at https://github.com/settings/ssh/new, then copy both files to
+`/mnt/FILES/Backups/ssh/` (folder 700, key 600). `gh` stays installed for PR work; `gh auth login`
+is optional and no longer needed by the bootstrap.
 
 Projects clone into `/mnt/FILES/Projects` (or `~/Projects` without the drive). Repos already there are
 left alone. tauri-app gets Java 17 and the SF projects get Node 22 through `mise.local.toml`.
