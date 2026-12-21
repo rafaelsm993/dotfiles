@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Remember SSH key passphrases in the login keyring; load the keys at login.
+
+The login keyring is unlocked by pam_gnome_keyring when you sign in at SDDM, so
+keys remembered here reach the user ssh-agent without any prompt, across
+reboots. The passphrase never touches disk outside the encrypted keyring and is
+never passed on a command line.
+
+  dotfiles-ssh-keys remember [KEY]   ask once, verify, keep it (needs a terminal)
+  dotfiles-ssh-keys load             add every remembered key to ssh-agent
+  dotfiles-ssh-keys forget [KEY]     drop a remembered passphrase
+  dotfiles-ssh-keys status           show which keys are remembered/loaded
+"""
+import getpass
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+COLLECTION = '/org/freedesktop/secrets/collection/login'
+ATTRIBUTE = 'dotfiles-ssh-key'
+ASKPASS_KEY = 'DOTFILES_SSH_ASKPASS_KEY'
+
+
+def default_key():
+    return Path.home() / '.ssh/id_ed25519_github'
+
+
+def lookup(key):
+    result = subprocess.run(['secret-tool', 'lookup', ATTRIBUTE, str(key)],
+                            capture_output=True)
+    return result.stdout if result.returncode == 0 and result.stdout else None
+
+
+def forget_key(key):
+    return subprocess.run(['secret-tool', 'clear', ATTRIBUTE, str(key)],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
+def fingerprint(key):
+    result = subprocess.run(['ssh-keygen', '-lf', f'{key}.pub'], capture_output=True, text=True)
+    fields = result.stdout.split()
+    return fields[1] if result.returncode == 0 and len(fields) > 1 else None
+
+
+def in_agent(key):
+    result = subprocess.run(['ssh-add', '-l'], capture_output=True, text=True)
+    fp = fingerprint(key)
+    return result.returncode == 0 and fp is not None and fp in result.stdout
+
+
+def add(key):
+    """ssh-add the key, answering its passphrase prompt from the keyring."""
+    env = dict(os.environ, SSH_ASKPASS=str(Path(__file__).resolve()),
+               SSH_ASKPASS_REQUIRE='force', **{ASKPASS_KEY: str(key)})
+    return subprocess.run(['ssh-add', '-q', str(key)], env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
+def keys():
+    ssh = Path.home() / '.ssh'
+    return sorted(p for p in ssh.glob('id_*') if p.suffix != '.pub' and Path(f'{p}.pub').exists())
+
+
+def remember(key):
+    key = Path(key).expanduser().absolute()
+    if not key.is_file():
+        print(f'no such key: {key}', file=sys.stderr)
+        return 2
+    passphrase = getpass.getpass(f'Passphrase for {key.name} (kept in your login keyring): ')
+    stored = subprocess.run(['secret-tool', 'store', f'--label=SSH key passphrase: {key.name}',
+                             f'--collection={COLLECTION}', ATTRIBUTE, str(key)],
+                            input=passphrase.encode(), capture_output=True)
+    if stored.returncode != 0:
+        print('could not save to the login keyring (is gnome-keyring running and unlocked?)',
+              file=sys.stderr)
+        return 1
+    if add(key) != 0:
+        forget_key(key)
+        print(f'wrong passphrase for {key.name}; nothing was saved', file=sys.stderr)
+        return 1
+    print(f'{key.name}: remembered and loaded; it will load automatically at every login')
+    return 0
+
+
+def load():
+    status = 0
+    for key in keys():
+        if lookup(key) is None or in_agent(key):
+            continue
+        if add(key) != 0:
+            print(f'{key.name}: saved passphrase rejected; run: dotfiles-ssh-keys remember {key}',
+                  file=sys.stderr)
+            status = 1
+    return status
+
+
+def status():
+    for key in keys():
+        state = 'remembered' if lookup(key) is not None else 'not remembered'
+        loaded = ', loaded' if in_agent(key) else ''
+        print(f'{key.name}: {state}{loaded}')
+    return 0
+
+
+def main(argv):
+    if os.environ.get(ASKPASS_KEY):  # invoked by ssh-add as SSH_ASKPASS
+        secret = lookup(os.environ[ASKPASS_KEY])
+        if secret is None:
+            return 1
+        sys.stdout.buffer.write(secret.rstrip(b'\n') + b'\n')
+        return 0
+    command = argv[1] if len(argv) > 1 else 'status'
+    key = argv[2] if len(argv) > 2 else default_key()
+    if command == 'remember':
+        if not sys.stdin.isatty():
+            print('remember needs a terminal to ask for the passphrase', file=sys.stderr)
+            return 2
+        return remember(key)
+    if command == 'load':
+        load()
+        return 0  # never fail the login session; problems are reported on stderr
+    if command == 'forget':
+        forget_key(Path(key).expanduser().absolute())
+        return 0
+    if command == 'status':
+        return status()
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

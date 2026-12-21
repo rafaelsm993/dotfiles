@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Capture into memory; Swash saves/copies only on explicit user actions."""
+import argparse
+import shutil
+import sys
+import subprocess
+import time
+
+
+def capture(mode, delay=0, *, directory=None, run=subprocess.run, sleep=time.sleep):
+    if delay:
+        sleep(delay)
+    argv = ['grim']
+    if mode == 'region':
+        selection = run(['slurp'], capture_output=True)
+        geometry = selection.stdout.decode().strip()
+        if selection.returncode or not geometry:
+            if selection.stderr:
+                raise RuntimeError('slurp: ' + selection.stderr.decode(errors='replace').strip())
+            return 0
+        argv += ['-g', geometry]
+    image = run(argv + ['-'], capture_output=True, check=True).stdout
+    if not image.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise RuntimeError('grim did not return a PNG')
+    if mode == 'clipboard':
+        # The clipboard owner forks; do not retain the launcher's terminal/SSH FDs.
+        run(['wl-copy', '--type', 'image/png'], input=image, check=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        name = time.strftime('Screenshot-%Y-%m-%d_%H-%M-%S-') + str(time.time_ns()) + '.png'
+        run(['swash', '--stdin', '--name', name], input=image, check=True)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode', choices=('region', 'full', 'clipboard'))
+    parser.add_argument('--delay', type=int, default=0)
+    args = parser.parse_args(argv)
+    if args.delay < 0:
+        parser.error('delay must not be negative')
+    dependencies = ['grim', 'wl-copy' if args.mode == 'clipboard' else 'swash']
+    if args.mode == 'region':
+        dependencies.append('slurp')
+    missing = [name for name in dependencies if not shutil.which(name)]
+    if missing:
+        print('dotfiles-screenshot: missing ' + ', '.join(missing), file=sys.stderr)
+        return 1
+    try:
+        return capture(args.mode, args.delay)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        print(f'dotfiles-screenshot: {error}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

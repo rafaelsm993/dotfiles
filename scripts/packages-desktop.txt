@@ -9,6 +9,8 @@ uwsm
 xdg-desktop-portal-hyprland
 dolphin
 gnome-keyring
+# secret-tool: dotfiles-ssh-keys keeps the GitHub key passphrase in the login keyring.
+libsecret
 xdg-user-dirs
 
 # --- terminal (WezTerm is the standard; kitty only stays as a hard dependency) ---
@@ -34,7 +36,10 @@ bibata-cursor-theme
 kconfig
 
 # --- tools bound in hyprland.lua ---
-flameshot
+swash
+grim
+slurp
+wl-clipboard
 brightnessctl
 playerctl
 pavucontrol

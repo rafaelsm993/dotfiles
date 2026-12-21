@@ -1,4 +1,5 @@
 function phase_projects
+    selected_phase projects; or return 0
     log_info "Phase: projects"
 
     # Private repos clone over SSH with the key the git phase restored; no web login.
@@ -18,7 +19,7 @@ function phase_projects
     test -n "$mnt"; and set root $mnt/Projects
     run mkdir -p $root
     set -l failures 0
-    for line in (read_list $REPO_ROOT/scripts/projects.txt)
+    for line in (selected_read_list $REPO_ROOT/scripts/projects.txt)
         set -l f (string split '|' -- $line)
         set -l dir $root/$f[1]
         set -l repo $f[2]

@@ -6,3 +6,5 @@ alacritty
 firefox
 meld
 shelly
+
+flameshot

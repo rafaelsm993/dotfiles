@@ -2,6 +2,9 @@
 # apps/vivaldi/look-and-feel. Passwords, cookies, history and the Sync login are
 # never touched. Applied once per export: later local tweaks survive re-runs.
 function phase_vivaldi
+    if set -q SELECTION_ACTIVE
+        selected_phase vivaldi; or return 0
+    end
     log_info "Phase: Vivaldi look and feel"
     set -l profile $HOME/.config/vivaldi/Default
     set -q DOTFILES_VIVALDI_PROFILE; and set profile $DOTFILES_VIVALDI_PROFILE

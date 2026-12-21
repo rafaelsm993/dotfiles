@@ -1,0 +1,299 @@
+"""Curses selection wizard. Pure model; never installs or writes a journal.
+
+Inject the authoritative catalog resolver from setup.py. run_wizard returns a
+reviewed decision; only action == 'start' authorizes the caller to run phases.
+"""
+import curses
+import textwrap
+import os
+import sys
+
+PAGES = ('Welcome', 'Platform and tools', 'Applications', 'Configurations',
+         'Projects', 'Appearance', 'Cleanup and opt-ins', 'Review')
+FOOTER = 'Arrows move | Space toggle | Enter next | Esc back | Q save/exit | Right expand'
+
+
+class WizardModel:
+    def __init__(self, items, resolver, *, repo, profile, screen_theme='rei',
+                 existing_run=False, catalog_loader=None):
+        self.existing_run = existing_run
+        self.catalog_loader = catalog_loader
+        self.items = list(items)
+        self.resolver = resolver
+        self.repo = str(repo)
+        self.profile = profile
+        self.screen_theme = screen_theme
+        self.choices = {}
+        self.cleanup_confirmed = False
+        self.page = 0
+        self.cursor = 0
+        self.expanded = set()
+        self.message = ''
+
+    def selected(self):
+        return set(self.resolver(self.items, self.choices)['selected'])
+
+    def toggle(self, identifier):
+        if identifier.startswith('profile:') and self.catalog_loader is not None:
+            self.change_profile(identifier.split(':', 1)[1], self.catalog_loader)
+            return
+        if identifier.startswith('theme:'):
+            self.screen_theme = identifier.split(':', 1)[1]
+            return
+        if identifier == 'action:confirm-cleanup':
+            self.cleanup_confirmed = not self.cleanup_confirmed
+            return
+        if identifier.startswith('group:'):
+            category = identifier.split(':', 1)[1]
+            children = [x for x in self.items if x['id'].startswith('config:' + category + '/') and not x['required']]
+            value = not all(x['id'] in self.selected() for x in children)
+            for child in children:
+                self.choices[child['id']] = value
+            self.cleanup_confirmed = False
+            return
+        item = next(x for x in self.items if x['id'] == identifier)
+        if not item['required']:
+            self.choices[identifier] = identifier not in self.selected()
+            self.cleanup_confirmed = False
+        self.message = self.explanation(identifier)
+
+    def explanation(self, identifier):
+        item = next(x for x in self.items if x['id'] == identifier)
+        reasons = []
+        if item['required']:
+            reasons.append('Required platform dependency; cannot deselect')
+        if item['requires']:
+            reasons.append('Requires: ' + ', '.join(item['requires']))
+        return '; '.join(reasons)
+
+    def change_profile(self, profile, catalog):
+        self.items = list(catalog(profile))
+        self.profile = profile
+        self.choices.clear()
+        self.cleanup_confirmed = False
+        self.page = self.cursor = 0
+        self.expanded.clear()
+
+    def rows(self):
+        def row(identifier, label):
+            return dict(id=identifier, label=label)
+        if self.page == 0:
+            rows = ([row('action:resume', 'Resume saved setup (re-probe actual conditions)')] if self.existing_run else [])
+            rows.append(row('action:new', 'New setup (nothing runs until Start)'))
+            if self.catalog_loader is not None:
+                rows.extend(row('profile:' + p, 'Profile: ' + p) for p in ('desktop', 'wsl'))
+            return rows
+        if self.page == 1:
+            return [x for x in self.items if x['kind'] in ('package', 'tool')]
+        if self.page == 2:
+            return [x for x in self.items if x['kind'] == 'app']
+        if self.page == 3:
+            result = []
+            configs = [x for x in self.items if x['kind'] == 'config']
+            for category in sorted({x['id'].split(':', 1)[1].split('/')[0] for x in configs}):
+                result.append(row('group:' + category, category + ' (Right/Left expand/collapse)'))
+                if category in self.expanded:
+                    result.extend(x for x in configs if x['id'].startswith('config:' + category + '/'))
+            return result
+        if self.page == 4:
+            return [x for x in self.items if x['kind'] == 'project' or x['id'] == 'feature:projects']
+        if self.page == 5:
+            return [row('theme:' + name, name) for name in ('rei', 'anime-sea', 'moon-wreck', 'berserk')]
+        if self.page == 6:
+            return [x for x in self.items if x['kind'] == 'remove' or x['id'] in
+                    ('feature:cleanup', 'feature:hermes', 'feature:loginactivate')] + [
+                        row('action:confirm-cleanup', 'Explicitly confirm selected removals (still dependency-checked)')]
+        return [row('action:start', 'Start selected setup'), row('action:back', 'Back to choices'),
+                row('action:save', 'Save without installing')] + [
+                    row('review:' + x['id'], self.review_line(x)) for x in self.items if x['id'] in self.selected()]
+
+    def review_line(self, item):
+        action = {'config': 'Configure', 'remove': 'Remove' if self.cleanup_confirmed else 'Removal NOT authorized',
+                  'project': 'Prepare project'}.get(item['kind'], 'Install/enable')
+        return action + ': ' + item['id'] + ('; ' + self.explanation(item['id']) if item['requires'] else '')
+
+    def is_selected(self, identifier):
+        if identifier.startswith('profile:'):
+            return identifier == 'profile:' + self.profile
+        if identifier.startswith('theme:'):
+            return identifier == 'theme:' + self.screen_theme
+        if identifier == 'action:confirm-cleanup':
+            return self.cleanup_confirmed
+        if identifier.startswith('group:'):
+            children = [x['id'] for x in self.items if x['id'].startswith('config:' + identifier[6:] + '/')]
+            return bool(children) and all(x in self.selected() for x in children)
+        return identifier in self.selected()
+
+    def decision(self, action):
+        return dict(action=action, schema=1, repo=self.repo, profile=self.profile,
+                    choices=dict(self.choices), selected=sorted(self.selected()),
+                    screen_theme=self.screen_theme, cleanup_confirmed=self.cleanup_confirmed)
+
+    def key(self, key):
+        rows = self.rows()
+        if key in ('q', 'Q'):
+            return self.decision('save')
+        if key == 'ESC':
+            if self.page == 0:
+                return self.decision('save')
+            self.page -= 1
+            self.cursor = 0
+        elif key in ('DOWN', 'UP'):
+            self.cursor = max(0, min(len(rows) - 1, self.cursor + (1 if key == 'DOWN' else -1)))
+        elif key in ('RIGHT', 'LEFT') and rows and rows[self.cursor]['id'].startswith('group:'):
+            category = rows[self.cursor]['id'][6:]
+            if key == 'RIGHT':
+                self.expanded.add(category)
+            else:
+                self.expanded.discard(category)
+        elif key == 'SPACE' and rows:
+            identifier = rows[self.cursor]['id']
+            if not identifier.startswith(('action:', 'review:')) or identifier == 'action:confirm-cleanup':
+                self.toggle(identifier)
+        elif key == 'ENTER':
+            if self.page == 0 and rows and rows[self.cursor]['id'] == 'action:resume':
+                return self.decision('resume')
+            if self.page == 0 and rows and rows[self.cursor]['id'].startswith('profile:'):
+                self.toggle(rows[self.cursor]['id'])
+                return None
+            if self.page < len(PAGES) - 1:
+                self.page += 1
+                self.cursor = 0
+            elif rows:
+                action = rows[self.cursor]['id']
+                if action == 'action:back':
+                    self.page = 1
+                    self.cursor = 0
+                elif action in ('action:start', 'action:save'):
+                    return self.decision(action.split(':')[1])
+        return None
+
+
+def render(screen, model):
+    """Filled selected rows and bold focused row; safe even on tiny terminals."""
+    height, width = screen.getmaxyx()
+    screen.erase()
+    def write(y, text, attr=0):
+        if 0 <= y < height and width > 1:
+            try:
+                screen.addnstr(y, 0, text, width - 1, attr)
+            except curses.error:
+                pass  # Terminal can shrink between size query and draw.
+    write(0, f'{model.page + 1}/{len(PAGES)} {PAGES[model.page]} - {model.profile}', curses.A_BOLD)
+    context = model.repo if model.page == 0 else (
+        'Existing preset is preserved unless changed; only Rei provides animated locking.' if model.page == 5 else
+        'Defaults are not removal consent. Personal files are never cleanup targets.' if model.page == 6 else
+        'Manual auth/session checkpoints; resume with ./bootstrap.sh --resume' if model.page == 7 else '')
+    write(1, context)
+    rows = model.rows()
+    footer_lines = textwrap.wrap(FOOTER, max(1, width - 1))
+    footer_top = max(4, height - len(footer_lines))
+    budget = max(1, footer_top - 5)
+    entries = []
+    focus_start = 0
+    for index, item in enumerate(rows):
+        attr = curses.A_REVERSE if model.is_selected(item['id']) else 0
+        if index == model.cursor:
+            focus_start = len(entries)
+            attr |= curses.A_BOLD | curses.A_UNDERLINE
+        for line in textwrap.wrap(item['label'], max(1, width - 1)) or ['']:
+            entries.append((line, attr))
+    offset = max(0, focus_start - budget + 1)
+    for y, (line, attr) in enumerate(entries[offset:offset + budget], 3):
+        write(y, line.ljust(max(1, width - 1)), attr)
+    message = model.message
+    if rows and rows[model.cursor]['id'] in {x['id'] for x in model.items}:
+        message = model.explanation(rows[model.cursor]['id']) or message
+    write(footer_top - 1, message)
+    for y, line in enumerate(footer_lines, footer_top):
+        write(y, line, curses.A_BOLD)
+    screen.refresh()
+
+
+class UIUnavailable(ValueError):
+    """Use explicit non-interactive selection or a supported terminal."""
+
+
+def interact(screen, model):
+    screen.keypad(True)
+    curses.set_escdelay(25)
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    keys = {curses.KEY_UP: 'UP', curses.KEY_DOWN: 'DOWN',
+            curses.KEY_RIGHT: 'RIGHT', curses.KEY_LEFT: 'LEFT',
+            curses.KEY_ENTER: 'ENTER', '\n': 'ENTER', '\r': 'ENTER',
+            '\x1b': 'ESC', ' ': 'SPACE'}
+    while True:
+        render(screen, model)
+        try:
+            pressed = screen.get_wch()
+        except curses.error:
+            continue
+        if pressed == curses.KEY_RESIZE:
+            continue
+        decision = model.key(keys.get(pressed, pressed))
+        if decision is not None:
+            return decision
+
+
+def _action_menu(screen, title, options):
+    screen.keypad(True)
+    cursor = 0
+    while True:
+        height, width = screen.getmaxyx()
+        screen.erase()
+        lines = textwrap.wrap(title, max(1, width - 1))
+        for y, text in enumerate(lines + [label for _, label in options] + ['Arrows choose | Enter accept | Q save/exit']):
+            if y >= height:
+                break
+            attr = curses.A_REVERSE | curses.A_BOLD if y == len(lines) + cursor else 0
+            try:
+                screen.addnstr(y, 0, text, max(0, width - 1), attr)
+            except curses.error:
+                pass
+        screen.refresh()
+        key = screen.get_wch()
+        if key in ('q', 'Q', '\x1b'):
+            return 'save'
+        if key == curses.KEY_DOWN:
+            cursor = min(len(options) - 1, cursor + 1)
+        elif key == curses.KEY_UP:
+            cursor = max(0, cursor - 1)
+        elif key in ('\n', '\r', curses.KEY_ENTER):
+            return options[cursor][0]
+
+
+def failure_action(task_id):
+    """Call AFTER Runner.run returns 1, outside the backend's terminal lifetime."""
+    try:
+        return curses.wrapper(_action_menu, 'Failed phase: ' + task_id,
+                              [('retry', 'Retry failed phase'), ('back', 'Back to choices'), ('save', 'Save and exit')])
+    except (KeyboardInterrupt, curses.error):
+        return 'save'
+
+
+def checkpoint_action(message):
+    """Continue means re-probe, never assume auth/login/reboot has happened."""
+    try:
+        return curses.wrapper(_action_menu, message,
+                              [('continue', 'Continue checks'), ('save', 'Save and exit; ./bootstrap.sh --resume')])
+    except (KeyboardInterrupt, curses.error):
+        return 'save'
+
+
+def run_wizard(model):
+    """Return start/save decision with terminal restored before any backend work.
+
+    Cancellation never creates a running journal. Caller may save selections, but
+    must not interpret an interrupted/save result as installation authorization.
+    """
+    if not os.environ.get('TERM') or not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise UIUnavailable('interactive setup requires a TTY and TERM; use --non-interactive or open a terminal')
+    try:
+        return curses.wrapper(interact, model)
+    except KeyboardInterrupt:
+        return dict(model.decision('save'), interrupted=True)
+    except curses.error as error:
+        raise UIUnavailable('terminal does not support curses; no installation started') from error

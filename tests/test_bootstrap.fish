@@ -259,7 +259,15 @@ function test_git_phase_restores_github_ssh_key_from_the_drive
     assert_contains "install -m 644 $backup/id_ed25519_github.pub $HOME/.ssh/id_ed25519_github.pub" $out; or return 1
     assert_contains "would add GitHub's published host keys" $out; or return 1
     assert_contains 'git config --global url.git@github.com:.pushInsteadOf https://github.com/' $out; or return 1
-    assert_contains 'systemctl --user enable --now ssh-agent.socket' $out
+    assert_contains 'systemctl --user enable --now ssh-agent.socket' $out; or return 1
+    # Passphrase lives in the login keyring; loaded at every login, across reboots.
+    assert_contains 'systemctl --user enable dotfiles-ssh-keys.service' $out; or return 1
+    assert_contains 'dotfiles-ssh-keys remember' $out
+end
+
+function test_keyring_tools_are_desktop_packages
+    grep -Fxq libsecret $REPO_ROOT/scripts/packages-desktop.txt; or return 1
+    grep -Fxq gnome-keyring $REPO_ROOT/scripts/packages-desktop.txt
 end
 
 function test_git_phase_explains_a_missing_github_key
@@ -298,4 +306,34 @@ end
 
 function test_categorized_keymap_settings_link_resolves_to_app_data
     assert_eq (realpath $REPO_ROOT/apps/keymap-sheet/settings.json) (realpath $REPO_ROOT/config/apps/keymap-sheet/.config/dotfiles/settings.json)
+end
+
+function test_swash_screenshot_bootstrap_contract
+    for package in swash grim slurp wl-clipboard
+        grep -Fxq $package $REPO_ROOT/scripts/packages-desktop.txt; or return 1
+    end
+    not grep -Fxq flameshot $REPO_ROOT/scripts/packages-desktop.txt; or return 1
+    grep -Fxq flameshot $REPO_ROOT/scripts/remove-desktop.txt; or return 1
+    set -l out (_boot --dry-run --profile desktop --only stow --only desktop)
+    assert_contains 'stowed swash' $out; or return 1
+    assert_contains 'apps/swash/configure.py' $out; or return 1
+    not string match -q '*stowed flameshot*' -- $out
+end
+
+function test_swash_keeps_all_four_physical_screenshot_chords
+    set -l config $REPO_ROOT/config/desktop/hypr/.config/hypr/hyprland.lua
+    for chord in Print 'CTRL + Print' 'SHIFT + Print' 'CTRL + SHIFT + Print'
+        grep -Fq "hl.bind(\"$chord\"" $config; or return 1
+    end
+    for chord in F12 'CTRL + F12' 'SHIFT + F12' 'CTRL + SHIFT + F12'
+        grep -Fq "hl.bind(\"$chord\"" $config; or return 1
+    end
+    not grep -q 'flameshot' $config
+end
+
+function test_screen_theme_cli_validates_before_actions
+    _boot --profile desktop --only login --screen-theme invalid >/dev/null 2>&1
+    assert_eq 2 $status; or return 1
+    set -l out (_boot --profile desktop --only login --screen-theme rei --dry-run)
+    assert_contains 'rei' $out
 end

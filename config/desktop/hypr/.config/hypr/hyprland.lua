@@ -435,12 +435,17 @@ hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
--- ── Screenshots (Flameshot) ────────────────────────────────────────────────────
-local flameshotSavePath = "--path " .. os.getenv("HOME") .. "/Pictures/Screenshots"
-hl.bind("Print",                 hl.dsp.exec_cmd("flameshot gui --clipboard " .. flameshotSavePath),    { locked = true })
-hl.bind("CTRL + Print",          hl.dsp.exec_cmd("sleep 3 && flameshot gui --clipboard " .. flameshotSavePath), { locked = true })
-hl.bind("SHIFT + Print",         hl.dsp.exec_cmd("flameshot full --clipboard " .. flameshotSavePath),   { locked = true })
-hl.bind("CTRL + SHIFT + Print",  hl.dsp.exec_cmd("flameshot full --clipboard"),             { locked = true })
+-- ── Screenshots (Swash; support both F12 and firmware-mapped Print) ─────────────
+local screenshot = os.getenv("HOME") .. "/.local/bin/dotfiles-screenshot"
+hl.bind("Print",                 hl.dsp.exec_cmd(screenshot .. " region"),           { locked = true })
+hl.bind("CTRL + Print",          hl.dsp.exec_cmd(screenshot .. " region --delay 3"), { locked = true })
+hl.bind("SHIFT + Print",         hl.dsp.exec_cmd(screenshot .. " full"),             { locked = true })
+hl.bind("CTRL + SHIFT + Print",  hl.dsp.exec_cmd(screenshot .. " clipboard"),        { locked = true })
+-- Current Aula firmware emits literal F12; retain Print for other modes/keyboards.
+hl.bind("F12",                   hl.dsp.exec_cmd(screenshot .. " region"),           { locked = true })
+hl.bind("CTRL + F12",            hl.dsp.exec_cmd(screenshot .. " region --delay 3"), { locked = true })
+hl.bind("SHIFT + F12",           hl.dsp.exec_cmd(screenshot .. " full"),             { locked = true })
+hl.bind("CTRL + SHIFT + F12",    hl.dsp.exec_cmd(screenshot .. " clipboard"),        { locked = true })
 
 -- ── OBS (Flatpak) through obs-websocket: OBS has no global hotkeys on Wayland ──
 local obsReplay = "~/.local/bin/obs-replay"

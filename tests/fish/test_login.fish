@@ -18,6 +18,8 @@ set -g pin 8ba4a082409a65465b7221903e91cd4205cceb9c
 mkdir -p $fixture/bin $fixture/repo/apps/screen-themes $fixture/repo/scripts $fixture/system/etc/greetd $fixture/work $fixture/cache/dotfiles/SilentSDDM/$pin/.git
 printf '%s\n' '#!/bin/sh' 'exit 0' >$fixture/bin/sddm
 chmod +x $fixture/bin/sddm
+mkdir -p $fixture/repo/scripts/bootstrap
+cp $REAL_ROOT/scripts/bootstrap/defaults.json $fixture/repo/scripts/bootstrap/
 cp $REAL_ROOT/scripts/login-theme-select $fixture/repo/scripts/
 printf '%s\n' 'import os,sys,pathlib' 'if os.environ.get("LOGIN_BUILD_FAIL")=="1": sys.exit(7)' 'stage=pathlib.Path(sys.argv[sys.argv.index("--stage")+1])' 'for name in ("core","anime-sea","moon-wreck","berserk","rei"):' ' p=stage/("silent-dotfiles-"+name); (p/"configs").mkdir(parents=True); (p/"Main.qml").write_text("fixture"); (p/".dotfiles-managed").write_text("8ba4a082409a65465b7221903e91cd4205cceb9c\n"); (p/"configs/dotfiles.conf").write_text("fixture"); (p/"backgrounds").mkdir(); (p/"backgrounds"/("asset.jpg" if name=="berserk" else "asset.png")).write_bytes(b"fixture")' '(stage/"silent-dotfiles-rei"/"backgrounds"/"asset.mp4").write_bytes(b"fixture")' >$fixture/repo/apps/screen-themes/build.py
 # Transform only fixed filesystem boundaries in a fixture copy, never production.
@@ -107,11 +109,15 @@ set -e TMPDIR
 phase_login; or exit 1
 set -gx TMPDIR $saved_tmpdir
 check 'scratch dir never lands at filesystem root without TMPDIR' (not string match -q '/dotfiles-login*' -- $mktemp_args; and echo yes)
-check 'installation seeds Anime Sea' (grep -Fxq Current=silent-dotfiles-anime-sea $fixture/system/etc/sddm.conf.d/90-dotfiles-screen-theme.conf; and echo yes)
+check 'fresh desktop uses declared Rei default' (grep -Fxq Current=silent-dotfiles-rei $fixture/system/etc/sddm.conf.d/90-dotfiles-screen-theme.conf; and echo yes)
 check 'installation never changes services' (not string match -q '*systemctl*' -- $calls; and echo yes)
 printf '[Theme]\nCurrent=silent-dotfiles-berserk\n' >$fixture/system/etc/sddm.conf.d/90-dotfiles-screen-theme.conf
 phase_login; or exit 1
 check 'reinstall preserves chosen preset' (grep -Fxq Current=silent-dotfiles-berserk $fixture/system/etc/sddm.conf.d/90-dotfiles-screen-theme.conf; and echo yes)
+set -g DOTFILES_SCREEN_THEME rei
+phase_login; or exit 1
+check 'explicit override applies Rei without activation' (grep -Fxq Current=silent-dotfiles-rei $fixture/system/etc/sddm.conf.d/90-dotfiles-screen-theme.conf; and echo yes)
+set -e DOTFILES_SCREEN_THEME
 printf '[Theme]\nCurrent=foreign\n' >$fixture/system/etc/sddm.conf.d/90-dotfiles-screen-theme.conf
 set -g calls
 phase_login >/dev/null 2>&1

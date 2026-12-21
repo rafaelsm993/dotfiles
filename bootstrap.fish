@@ -20,7 +20,14 @@ for phase in packages storage applications dotfiles runtimes salesforce desktop 
     source $modules/phases/$phase.fish; or exit 1
 end
 bootstrap_parse_args $argv; or exit $status
+if set -q PRINT_CATALOG_INPUTS
+    printf '%s\n' profile:$PROFILE phases:$PHASES configs:$STOW_PACKAGES optins:$OPT_IN_PHASES | /usr/bin/python3 -B -c 'import json,sys; d={"profile": "", "phases":[], "configs":[], "optins":[]}; [(d.__setitem__(k,v) if k=="profile" else d[k].append(v)) for k,v in (line.rstrip().split(":",1) for line in sys.stdin)]; print(json.dumps(d))'
+    exit $status
+end
 if not set -q SHOW_HELP
+    if set -q SELECTION_FILE
+        selection_load $SELECTION_FILE; or exit 2
+    end
     bootstrap_run
     exit $status
 end

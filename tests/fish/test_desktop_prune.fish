@@ -53,4 +53,12 @@ set -g calls
 set -g PROFILE wsl
 phase_prune; or exit 1
 check 'WSL never removes desktop packages' (test (count $calls) -eq 0; and echo yes)
+set -g PROFILE desktop
+set -g DOTFILES_DRY_RUN 0
+set -g installed flameshot
+function have
+    return 1
+end
+phase_prune >/dev/null 2>&1
+check 'Flameshot retained until replacement exists' (test $status -ne 0; and test (count $calls) -eq 0; and contains flameshot $installed; and echo yes)
 echo DOTFILES_DESKTOP_PRUNE_OK

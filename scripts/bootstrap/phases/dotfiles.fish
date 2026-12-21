@@ -59,13 +59,13 @@ function phase_stow
 
         # --no-folding: link files, not whole dirs, so runtime state
         # (herdr sessions/logs, fish_variables churn) never lands in the repo.
-        if run stow --no-folding --restow --target=$HOME --dir=$dir $pkg
+        if run stow --no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[co]$' --restow --target=$HOME --dir=$dir $pkg
             log_ok "stowed $pkg"
         else
             log_error "stow failed for $pkg"
         end
     end
 
-    test $PROFILE = wsl; and log_skip "not stowed in WSL: wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes"
+    test $PROFILE = wsl; and log_skip "not stowed in WSL: wezterm hypr noctalia uwsm gtk qt6ct swash mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes"
     return 0
 end

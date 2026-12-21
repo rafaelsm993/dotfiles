@@ -1,7 +1,7 @@
 function phase_flatpak
     log_info "Phase: Flatpak apps"
 
-    set -l apps (profile_list $REPO_ROOT/scripts flatpak $PROFILE)
+    set -l apps (selected_profile_list $REPO_ROOT/scripts flatpak $PROFILE)
     if test (count $apps) -eq 0
         log_skip "no Flatpak apps declared"
         return 0
@@ -40,7 +40,7 @@ function phase_appimage
     set -l root (apps_root)
     test -n "$root"; and set bin $root/AppImages
     set -l failures 0
-    for line in (profile_list $REPO_ROOT/scripts appimages $PROFILE)
+    for line in (selected_profile_list $REPO_ROOT/scripts appimages $PROFILE)
         set -l f (string split '|' -- $line)
         set -l name $f[1]
         set -l repo $f[2]

@@ -7,6 +7,7 @@ function usage
     echo "  --only PHASE    run only these phases (repeatable)"
     echo "  --skip PHASE    skip these phases (repeatable)"
     echo "  --with PHASE    also run an opt-in phase: $OPT_IN_PHASES (repeatable)"
+    echo "  --screen-theme NAME  rei, anime-sea, moon-wreck or berserk (explicit preset override)"
     echo "  --help          show this message"
     echo
     for p in wsl desktop
@@ -42,6 +43,23 @@ function bootstrap_parse_args
                 set i (math $i + 1)
                 if test $i -gt (count $argv); log_error "--with needs a phase name"; return 2; end
                 set -a WITH_PHASES $argv[$i]
+            case --screen-theme
+                set i (math $i + 1)
+                if test $i -gt (count $argv)
+                    log_error '--screen-theme needs a preset'; return 2
+                end
+                if not contains -- $argv[$i] rei anime-sea moon-wreck berserk
+                    log_error 'invalid screen preset'; return 2
+                end
+                set -g DOTFILES_SCREEN_THEME $argv[$i]
+            case --selection
+                set i (math $i + 1)
+                if test $i -gt (count $argv)
+                    log_error '--selection needs a JSON file'; return 2
+                end
+                set -g SELECTION_FILE $argv[$i]
+            case --print-catalog-inputs
+                set -g PRINT_CATALOG_INPUTS 1
             case --help -h
                 usage
                 set -g SHOW_HELP 1; return 0
@@ -69,10 +87,18 @@ function bootstrap_parse_args
 end
 
 function is_opted_out --argument-names phase
+    if set -q SELECTION_ACTIVE
+        # The resolved selection supplies explicit consent for opt-in features.
+        contains $phase $OPT_IN_PHASES; and not selected_phase $phase
+        return $status
+    end
     contains $phase $OPT_IN_PHASES; and not contains $phase $WITH_PHASES $ONLY_PHASES
 end
 
 function should_run --argument-names phase
+    if functions -q selected_phase
+        selected_phase $phase; or return 1
+    end
     if contains $phase $SKIP_PHASES
         return 1
     end

@@ -1,7 +1,7 @@
 function phase_packages
     log_info "Phase: system packages"
 
-    set -l pkgs (profile_list $REPO_ROOT/scripts packages $PROFILE)
+    set -l pkgs (selected_profile_list $REPO_ROOT/scripts packages $PROFILE)
     if test (count $pkgs) -eq 0
         log_error "no packages read from scripts/packages.txt + packages-$PROFILE.txt"
         return 1
@@ -27,7 +27,7 @@ end
 function phase_aur
     log_info "Phase: AUR packages"
 
-    set -l pkgs (profile_list $REPO_ROOT/scripts aur $PROFILE)
+    set -l pkgs (selected_profile_list $REPO_ROOT/scripts aur $PROFILE)
     if test (count $pkgs) -eq 0
         log_skip "no AUR packages declared"
         return 0

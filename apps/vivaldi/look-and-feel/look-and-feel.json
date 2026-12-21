@@ -1,7 +1,7 @@
 {
  "vivaldi": {
   "address_bar": {
-   "show_search_suggestions_warning": 80,
+   "show_search_suggestions_warning": 82,
    "visible": false
   },
   "appearance": {
@@ -344,8 +344,8 @@
     ]
    },
    "window_defaults": {
-    "barVisible": true,
-    "contentVisible": true,
+    "barVisible": false,
+    "contentVisible": false,
     "selectedPanel": "PanelDownloads",
     "width": 260
    }

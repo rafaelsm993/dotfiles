@@ -3,13 +3,13 @@
 Personal dotfiles for Arch Linux (CachyOS desktop + Arch on WSL2), managed with GNU Stow.
 
 Configs: Neovim (kickstart-based), Fish, WezTerm, Herdr, FastFetch, Hyprland, Noctalia, uwsm, GTK/Qt theme,
-Flameshot, MangoHud, mise, wallpapers.
+Swash, MangoHud, mise, wallpapers.
 
 Machines:
 
 | Machine | Repo path | Stowed packages |
 |---|---|---|
-| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr yazi hermes-live wezterm hypr noctalia uwsm gtk qt6ct flameshot mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes` |
+| CachyOS desktop (Hyprland) | `/mnt/FILES/Projects/dotfiles` | `fish nvim fastfetch mise herdr yazi hermes-live wezterm hypr noctalia uwsm gtk qt6ct swash mangohud wallpapers bruno hardware-hubs keymap-sheet screen-themes` |
 | Windows + Arch WSL2 | `~/Code/dotfiles` (inside WSL) | `fish nvim fastfetch mise herdr yazi hermes-live` (WezTerm config is copied to Windows, see below) |
 
 ---
@@ -58,13 +58,14 @@ The `git` phase restores your separate GitHub SSH key from
 server keys, enables the user SSH agent and sends GitHub pushes over SSH.
 No `gh auth login`, device code or browser sign-in is needed for Git operations.
 
-After logging out/in **on the newly installed machine** to load the session environment:
+The `git` phase asks for the key's passphrase once and keeps it in the login keyring
+(unlocked by your login password), so the key loads automatically at every login and git
+never prompts again, even after a reboot. To (re)save it by hand:
 
 ```sh
-env SSH_AUTH_SOCK=/run/user/1000/ssh-agent.socket ssh-add ~/.ssh/id_ed25519_github
+dotfiles-ssh-keys remember ~/.ssh/id_ed25519_github
 ```
 
-Enter the GitHub key's passphrase locally. This unlocks it once per login.
 Then clone/prepare your projects:
 
 ```sh
@@ -161,7 +162,7 @@ config/
   terminal/    wezterm, herdr, yazi
   editor/      nvim
   desktop/     hypr, noctalia, uwsm, gtk, qt6ct, wallpapers, screen-themes
-  apps/        vivaldi, obs, flameshot, bruno, keymap-sheet, hardware-hubs
+  apps/        vivaldi, obs, swash, bruno, keymap-sheet, hardware-hubs
   gaming/      mangohud
   agents/      hermes-live
 apps/          Python implementation behind app launchers (not Stow packages)
@@ -353,7 +354,7 @@ cd /mnt/FILES/Projects/dotfiles
 Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`, `yazi`, `hermes-live`, `ssh`.
 
 **Not** stowed in WSL — `wezterm` (runs on the Windows host, its config is copied),
-`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `flameshot`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs`, `keymap-sheet`, `screen-themes`, `obs`, `vivaldi` (desktop only).
+`hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `swash`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs`, `keymap-sheet`, `screen-themes`, `obs`, `vivaldi` (desktop only).
 
 Noctalia writes its settings (`~/.local/state/noctalia/settings.toml`, `state.toml`) through the stow
 symlinks, so every change made in its settings panel shows up in `git status` here.
@@ -562,19 +563,30 @@ Config uses the Hyprland Lua API (`hl.*`), scrolling (Niri-style) layout.
 | `Super + LMB drag` | Move/drag window |
 | `Super + RMB drag` | Resize window |
 
-### Screenshots (Flameshot)
+### Screenshots (Swash)
 
-Requires `~/Pictures/Screenshots` to exist (`mkdir -p ~/Pictures/Screenshots`).
+Screenshot bindings support both **F12 and Print**, including the same modifier combinations.
+The current Aula firmware sends literal F12; other firmware modes/keyboards can send Print:
 
 | Bind | Action |
 |---|---|
-| `Print` | Flameshot GUI capture, saved to `~/Pictures/Screenshots` + copied to clipboard |
-| `Ctrl + Print` | Wait 3s, then Flameshot GUI capture, saved + clipboard |
-| `Shift + Print` | Full (all-monitor) screenshot, saved + clipboard |
-| `Ctrl + Shift + Print` | Full (all-monitor) screenshot, clipboard only (not saved) |
+| `Print` / `F12` | Select a region and open it in Swash; no file saved or clipboard changed yet |
+| `Ctrl + Print` / `Ctrl + F12` | Wait 3s, then the same region capture |
+| `Shift + Print` / `Shift + F12` | Open an all-monitor capture in Swash; no automatic save |
+| `Ctrl + Shift + Print` / `Ctrl + Shift + F12` | All-monitor capture, clipboard only; no saved file or editor |
 
-These are native Hyprland Lua binds (`{ locked = true }`), not KDE/GNOME
-shortcuts.
+`grim`/`slurp` pass captures directly into Swash through stdin, without writing an
+original or temporary screenshot. In the editor **Ctrl+C only copies** and **Ctrl+S
+opens the native save dialog**. Editing alone does not update the clipboard.
+Closing without saving leaves no screenshot file. The clipboard-only chord uses
+`wl-copy` and never opens the editor or saves a file.
+The one-time migration uses red drawing tools and thickness 1, keeps native text size and
+window opacity (Flameshot values are not equivalent), and preserves later preference edits.
+Swash preferences are a normal local file, not a Stow symlink. Existing INI is backed up as
+`~/.config/swash/settings.ini.before-swash-migration` before migration.
+
+Flameshot is no longer installed by bootstrap and is removed through the dependency-checked
+cleanup allowlist only after the replacement tools and launcher are installed.
 
 ---
 

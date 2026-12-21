@@ -37,7 +37,7 @@ Retain Kitty, Swash and Text Editor because `cachyos-hypr-noctalia` requires the
 Text Editor is also the current `text/plain` default. Retain Sched-ext Manager
 because `cachyos-kernel-manager` requires it. The active `scx_loader` service and
 scheduler packages/settings are untouched. Vivaldi remains the HTTPS default;
-WezTerm, Dolphin and Flameshot remain the configured terminal/files/screenshot
+WezTerm, Dolphin and Swash remain the configured terminal/files/screenshot
 workflow. Alacritty's distro configuration package remains a separate desktop
 metapackage dependency even when its executable package is removed.
 

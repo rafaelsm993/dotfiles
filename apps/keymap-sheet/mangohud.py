@@ -8,7 +8,7 @@ _GDK_MODIFIER = re.compile(r"(Control|Shift|Alt|Meta|Super|Hyper)_[LR]\Z|ISO_|Ca
 
 MANGOHUD_ACTION = "mangohud:toggle_hud"
 # Not MangoHud's own Shift_R+F12: the Aula F75 sends Print for F12, which Hyprland gives to
-# flameshot before any game sees it. Every MangoHud key here is on Right Ctrl.
+# swash before any game sees it. Every MangoHud key here is on Right Ctrl.
 MANGOHUD_DEFAULT = "Control_R+F11"
 MANGOHUD_DESCRIPTION = "Show or hide the in-game performance overlay (MangoHud)"
 # MangoHud's other keys, built in unless MangoHud.conf sets them: listed, and never taken.
@@ -26,7 +26,7 @@ MANGOHUD_MODIFIERS = (
     "Control_L", "Control_R", "Alt_L", "Alt_R", "Shift_L", "Shift_R", "Super_L", "Super_R",
 )
 MANGOHUD_KEYS = {
-    # No Print: Hyprland hands it (with any modifier) to flameshot.
+    # No Print: Hyprland hands it (with any modifier) to swash.
     "Page_Up", "Page_Down", "Home", "End", "Insert", "Delete", "Pause", "Scroll_Lock",
     "space", "Tab", "Return", "BackSpace", "Left", "Right", "Up", "Down",
 } | {f"F{n}" for n in range(1, 25)} | set("abcdefghijklmnopqrstuvwxyz0123456789")

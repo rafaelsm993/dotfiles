@@ -1,6 +1,9 @@
 # OBS instant replay for the Shift+Alt+F1/F2 Hyprland binds (obs-replay):
 # replay buffer, VAAPI encoder, file names and a local-only websocket.
 function phase_obs
+    if set -q SELECTION_ACTIVE
+        selected_phase obs; or return 0
+    end
     log_info "Phase: OBS instant replay"
     set -l root $HOME/.var/app/com.obsproject.Studio/config/obs-studio
     set -q DOTFILES_OBS_CONFIG_ROOT; and set root $DOTFILES_OBS_CONFIG_ROOT

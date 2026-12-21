@@ -50,11 +50,13 @@ Why Hermes itself does not do it: the classic CLI ignores the gateway's
 `skin.changed` event (only the TUI and desktop subscribe), and plugins run in
 the gateway process.
 
-## Screenshots from Flameshot
+## Screenshots from Swash
 
-`Print` runs `flameshot gui --clipboard` (also `CTRL+Print` with a 3 s delay,
-`SHIFT+Print` full screen). The Flameshot daemon (autostarted) keeps the image
-on the Wayland clipboard.
+`Print`/`F12` selects a region with slurp/grim and passes it into Swash in memory.
+`CTRL+Print` adds a 3-second delay; `SHIFT+Print` opens a full capture in Swash.
+Nothing is saved or copied automatically in these editor modes: **Ctrl+C copies**,
+**Ctrl+S saves**. `CTRL+SHIFT+Print` copies full screen directly with `wl-copy`,
+without saving or opening the editor. No Flameshot daemon is required.
 
 In a classic Hermes session, through Herdr or not:
 

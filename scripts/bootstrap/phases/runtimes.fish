@@ -1,4 +1,7 @@
 function phase_mise
+    if set -q SELECTION_ACTIVE
+        selected_phase mise; or return 0
+    end
     log_info "Phase: mise runtimes"
 
     if not have mise
@@ -28,6 +31,9 @@ function phase_mise
 end
 
 function phase_npm
+    if set -q SELECTION_ACTIVE
+        selected_phase npm; or return 0
+    end
     log_info "Phase: global npm packages"
 
     # node/npm come from mise; pick them up even if this shell predates it.
@@ -46,7 +52,7 @@ function phase_npm
         return 1
     end
 
-    set -l pkgs (read_list $REPO_ROOT/scripts/npm-globals.txt)
+    set -l pkgs (selected_read_list $REPO_ROOT/scripts/npm-globals.txt)
     set -l installed (npm ls -g --depth=0 --parseable 2>/dev/null \
         | string replace -rf '.*/node_modules/' '')
 
@@ -67,6 +73,9 @@ function phase_npm
 end
 
 function phase_rust
+    if set -q SELECTION_ACTIVE
+        selected_phase rust; or return 0
+    end
     log_info "Phase: Rust toolchain"
 
     if not have rustup

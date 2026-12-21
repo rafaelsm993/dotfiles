@@ -87,12 +87,15 @@ end
 function phase_desktop
     log_info "Phase: desktop settings"
 
-    # Flameshot binds in hyprland.lua save here.
-    run mkdir -p $HOME/Pictures/Screenshots
+    # Only the selected screenshot integration owns this preference migration.
+    if selected_item config:apps/swash
+        run mkdir -p $HOME/Pictures/Screenshots
+        run /usr/bin/python3 -B $REPO_ROOT/apps/swash/configure.py; or return 1
+    end
     have xdg-user-dirs-update; and run xdg-user-dirs-update
 
     # libadwaita/portal apps read gsettings, not gtk-3.0/settings.ini.
-    if have gsettings
+    if selected_item config:desktop/gtk; and have gsettings
         for kv in gtk-theme=adw-gtk3-dark color-scheme=prefer-dark cursor-theme=Bibata-Modern-Ice cursor-size=24
             set -l k (string split -m1 '=' -- $kv)
             if test "$(gsettings get org.gnome.desktop.interface $k[1] 2>/dev/null | string trim -c "'")" = $k[2]
@@ -103,19 +106,21 @@ function phase_desktop
         end
     end
 
-    # XWayland/X11 fallback cursor.
-    set -l idx $HOME/.icons/default/index.theme
-    set -l want '[Icon Theme]' 'Name=Default' 'Comment=Default Cursor Theme' 'Inherits=Bibata-Modern-Ice'
-    if test -f $idx; and test "$(string join '|' -- (cat $idx))" = (string join '|' -- $want)
-        log_skip "default cursor index.theme"
-    else
-        run mkdir -p (dirname $idx)
-        test $DOTFILES_DRY_RUN -eq 0; and printf '%s\n' $want >$idx
-        log_ok "wrote $idx"
+    if selected_item config:desktop/gtk
+        # XWayland/X11 fallback cursor belongs to the GTK appearance config.
+        set -l idx $HOME/.icons/default/index.theme
+        set -l want '[Icon Theme]' 'Name=Default' 'Comment=Default Cursor Theme' 'Inherits=Bibata-Modern-Ice'
+        if test -f $idx; and test "$(string join '|' -- (cat $idx))" = (string join '|' -- $want)
+            log_skip "default cursor index.theme"
+        else
+            run mkdir -p (dirname $idx)
+            test $DOTFILES_DRY_RUN -eq 0; and printf '%s\n' $want >$idx
+            log_ok "wrote $idx"
+        end
     end
 
     # WezTerm is the terminal everywhere (Dolphin "Open Terminal", KIO).
-    if have kwriteconfig6
+    if selected_item config:terminal/wezterm; and have kwriteconfig6
         if test "$(kreadconfig6 --file kdeglobals --group General --key TerminalApplication 2>/dev/null)" = wezterm
             log_skip "kdeglobals TerminalApplication = wezterm"
         else

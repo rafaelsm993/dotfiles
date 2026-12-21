@@ -123,10 +123,11 @@ flatpak list --installation=apps-drive --app      # desktop apps, if the FILES d
 
 ## Step 6 — Projects and Hermes (opt-in)
 
-Unlock the restored key **on the newly installed machine**, after a new login:
+The `git` phase asks for the GitHub key's passphrase **once** and saves it in your login
+keyring (`dotfiles-ssh-keys remember`). If that step was skipped (no terminal), run it now:
 
 ```sh
-env SSH_AUTH_SOCK=/run/user/1000/ssh-agent.socket ssh-add ~/.ssh/id_ed25519_github
+dotfiles-ssh-keys remember ~/.ssh/id_ed25519_github
 ```
 
 Then run the project phase:
@@ -136,7 +137,10 @@ Then run the project phase:
 ```
 
 No web login: the `git` phase restored `~/.ssh/id_ed25519_github` from `<FILES>/Backups/ssh`.
-The first clone asks for the key's passphrase once; the user ssh-agent keeps it until logout.
+The login keyring is unlocked by your SDDM password (`pam_gnome_keyring`), and
+`dotfiles-ssh-keys.service` loads the key into the user ssh-agent at every login, so git
+never asks again, including after a reboot. `dotfiles-ssh-keys status` shows the state;
+`dotfiles-ssh-keys forget` removes the saved passphrase.
 Pushes to `https://github.com/...` remotes go over SSH automatically (`pushInsteadOf`).
 
 The complete one-time generation, public-key registration and separate backup commands

@@ -130,6 +130,30 @@ function github_ssh
         run systemctl --user enable --now ssh-agent.socket
         # This run (before the next login) must use the agent too.
         set -q SSH_AUTH_SOCK; or set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket
+        github_ssh_keyring $key
     end
     return 0
+end
+
+# Remember the key passphrase in the login keyring (unlocked by
+# pam_gnome_keyring at the SDDM login) and load it at every login, so git never
+# asks again - not per command, not after a reboot.
+function github_ssh_keyring --argument-names key
+    run systemctl --user enable dotfiles-ssh-keys.service
+    set -l tool $HOME/.local/bin/dotfiles-ssh-keys
+    if test $DOTFILES_DRY_RUN -eq 1
+        log_info "would ask once for the key passphrase: dotfiles-ssh-keys remember $key"
+        return 0
+    end
+    if not test -f $key; or not test -x $tool
+        return 0
+    end
+    if $tool status 2>/dev/null | string match -q -- (path basename $key)': remembered*'
+        log_skip "GitHub key passphrase already in the login keyring"
+    else if isatty stdin
+        log_info "GitHub key: type its passphrase once; it is kept in your login keyring"
+        $tool remember $key; or log_warn "passphrase not saved - retry later with: dotfiles-ssh-keys remember $key"
+    else
+        log_warn "no terminal to ask the GitHub key passphrase - run: dotfiles-ssh-keys remember $key"
+    end
 end

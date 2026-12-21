@@ -1,10 +1,24 @@
 function phase_login
+    if set -q SELECTION_ACTIVE
+        selected_phase login; or return 0
+    end
     test $PROFILE = desktop; or return 0
     log_info 'Phase: login theme assets'
+    set -l preset
+    if set -q DOTFILES_SCREEN_THEME
+        set preset $DOTFILES_SCREEN_THEME
+    else if not test -f /etc/sddm.conf.d/90-dotfiles-screen-theme.conf
+        set preset (/usr/bin/python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["desktop"]["screen_theme"])' $REPO_ROOT/scripts/bootstrap/defaults.json)
+        or return 1
+    end
+    if test -n "$preset"
+        contains -- $preset rei anime-sea moon-wreck berserk; or return 1
+        log_info "screen preset: $preset"
+    end
     set -l pin 8ba4a082409a65465b7221903e91cd4205cceb9c
     if test $DOTFILES_DRY_RUN -eq 1
         log_info "would acquire SilentSDDM at $pin, build and install five managed runtime directories"
-        log_info 'would install root-owned selector, Qt environment and first-install Anime Sea selection'
+        log_info 'would install root-owned selector and Qt environment; apply declared/explicit preset or preserve existing selection'
         log_info 'display-manager activation is separate: --only loginactivate'
         return 0
     end
@@ -70,14 +84,17 @@ function phase_login
     printf '%s\n' '[General]' 'InputMethod=qtvirtualkeyboard' 'GreeterEnvironment=QML2_IMPORT_PATH=/usr/share/sddm/themes/silent-dotfiles-core/components/,QT_IM_MODULE=qtvirtualkeyboard' >$work/environment.conf
     run sudo install -m0644 -o root -g root $work/environment.conf /etc/sddm.conf.d/80-dotfiles-silent.conf
     or return 1
-    if not test -f $selection
-        run sudo /usr/local/libexec/dotfiles-login-theme-select anime-sea; or return 1
+    if test -n "$preset"
+        run sudo /usr/local/libexec/dotfiles-login-theme-select $preset; or return 1
     end
     rm -rf -- $work
     log_ok 'login theme assets installed; no display-manager services changed'
 end
 
 function phase_loginactivate
+    if set -q SELECTION_ACTIVE
+        selected_phase loginactivate; or return 0
+    end
     test $PROFILE = desktop; or return 0
     log_info 'Phase: next-boot SDDM activation'
     if test $DOTFILES_DRY_RUN -eq 1

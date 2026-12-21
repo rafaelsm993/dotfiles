@@ -52,7 +52,7 @@ Refused, with nothing written:
 
 Written as MangoHud does: X key names, left and right modifiers told apart, e.g. `Control_R+F11`,
 `Control_L+Alt_L+h`. The default is not MangoHud's own `Shift_R+F12`: the Aula F75 sends `Print`
-for F12, which Hyprland gives to flameshot, so `Print` is never accepted either. Modifiers in the order Control, Alt, Shift, Super; then a letter, a digit,
+for F12, which Hyprland gives to swash, so `Print` is never accepted either. Modifiers in the order Control, Alt, Shift, Super; then a letter, a digit,
 `F1..F24` or `Page_Up Page_Down Home End Insert Delete Pause Scroll_Lock space Tab Return
 BackSpace Left Right Up Down`. It needs a modifier. Refused: MangoHud's other keys and any
 global Hyprland bind (Hyprland takes those before the game sees them).

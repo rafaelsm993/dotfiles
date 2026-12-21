@@ -18,7 +18,7 @@ function phase_sfplugins
         return 1
     end
 
-    set -l wanted (read_list $REPO_ROOT/scripts/sf-plugins.txt)
+    set -l wanted (selected_read_list $REPO_ROOT/scripts/sf-plugins.txt)
     set -l allow $HOME/.config/sf/unsignedPluginAllowList.json
     set -l current '[]'
     test -f $allow; and set current (cat $allow | string collect)

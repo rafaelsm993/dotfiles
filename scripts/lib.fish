@@ -83,7 +83,7 @@ end
 # Paths (relative to $target) that would block `stow $pkg`: real files or
 # foreign symlinks. Parsed from stow's dry-run conflict report.
 function stow_conflicts --argument-names dir target pkg
-    set -l out (stow -n --no-folding --target=$target --dir=$dir $pkg 2>&1)
+    set -l out (stow -n --no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[co]$' --target=$target --dir=$dir $pkg 2>&1)
     string match -rg 'over existing (?:non-directory |directory )?target (\S+)' -- $out
     string match -rg 'existing target is not owned by stow: (\S+)' -- $out
     return 0
@@ -130,3 +130,6 @@ end
 function domain_xml_field --argument-names file tag
     string match -r -g "<$tag"'[^>]*>([^<]+)</'"$tag>" <$file | head -1
 end
+
+# Selection helpers preserve legacy behavior when no resolved plan is active.
+source (path dirname (status filename))/bootstrap/selection.fish

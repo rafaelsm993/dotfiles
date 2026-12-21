@@ -123,7 +123,9 @@ Preview the phase without creating caches or changing system files.
 
 Install root-owned assets/helper/config using sudo. Run from the repo root. It preserves an
 existing valid managed selection, refuses foreign/unmarked destinations and never operates
-services. First installation seeds Anime Sea for the greeter. Existing GUI state may still
+services. First installation defaults to Rei for the greeter and animated session locker;
+existing selections are preserved unless `--screen-theme rei` (or another supported preset)
+is explicitly supplied. Existing GUI state may still
 select another native lock image: apply the desired preset explicitly through the picker.
 
 Before changing the next-boot manager: confirm a working TTY login, review test-mode

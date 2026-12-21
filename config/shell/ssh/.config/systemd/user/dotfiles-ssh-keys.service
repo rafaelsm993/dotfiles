@@ -1,0 +1,15 @@
+[Unit]
+Description=Load SSH keys remembered in the login keyring into ssh-agent
+Documentation=file://%h/.local/bin/dotfiles-ssh-keys
+# The login keyring is unlocked by pam_gnome_keyring at the SDDM login.
+Requires=ssh-agent.socket
+After=ssh-agent.socket gnome-keyring-daemon.service graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+Environment=SSH_AUTH_SOCK=%t/ssh-agent.socket
+ExecStart=%h/.local/bin/dotfiles-ssh-keys load
+
+[Install]
+WantedBy=graphical-session.target
