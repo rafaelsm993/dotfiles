@@ -1,0 +1,16 @@
+id = "dotfiles.worktree-setup"
+name = "Worktree setup (dotfiles)"
+version = "0.1.0"
+min_herdr_version = "0.7.0"
+description = "Copy untracked tooling and link node_modules into new worktrees (rules.toml)"
+platforms = ["linux"]
+
+[[events]]
+on = "worktree.created"
+command = ["python3", "setup.py"]
+
+[[actions]]
+id = "setup"
+title = "Set up worktree (copy untracked tooling)"
+contexts = ["workspace"]
+command = ["python3", "setup.py"]

@@ -157,6 +157,22 @@ class SshKeys(unittest.TestCase):
         self.assertIn('Environment=SSH_AUTH_SOCK=%t/ssh-agent.socket', text)
         self.assertIn('WantedBy=graphical-session.target', text)
 
+    def test_systemd_launched_apps_get_the_agent(self):
+        # Obsidian (Flatpak) and anything started by the systemd user manager only
+        # forward the agent when the manager's own environment has SSH_AUTH_SOCK.
+        conf = ROOT / 'config/desktop/uwsm/.config/environment.d/10-ssh-agent.conf'
+        generator = Path('/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator')
+        if not generator.exists():
+            self.skipTest('systemd environment.d generator not installed')
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'environment.d'
+            target.mkdir()
+            (target / conf.name).write_text(conf.read_text())
+            out = subprocess.run([str(generator)], capture_output=True, text=True, check=True,
+                                 env={'XDG_RUNTIME_DIR': '/run/user/4242', 'XDG_CONFIG_HOME': tmp,
+                                      'HOME': tmp}).stdout
+        self.assertIn('SSH_AUTH_SOCK=/run/user/4242/ssh-agent.socket', out)
+
 
 if __name__ == '__main__':
     unittest.main()

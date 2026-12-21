@@ -1,11 +1,11 @@
 {
  "vivaldi": {
   "address_bar": {
-   "show_search_suggestions_warning": 82,
+   "show_search_suggestions_warning": 85,
    "visible": false
   },
   "appearance": {
-   "force_dark_mode_theme": true
+   "force_dark_mode_theme": false
   },
   "auto_hide": {
    "address_bar": true,
@@ -377,7 +377,7 @@
    "display": 0
   },
   "system": {
-   "desktop_theme_color": 1
+   "desktop_theme_color": 0
   },
   "tabs": {
    "bar": {
@@ -398,7 +398,7 @@
    "schedule": {
     "o_s": {
      "dark": "53a40727-4590-423a-8ac4-9e2421d19998",
-     "light": "Vivaldi1"
+     "light": "2095abae-48ef-4ae8-a81e-890e03a77211"
     }
    }
   },
@@ -429,6 +429,95 @@
      "transparencyTabBar": true,
      "transparencyTabs": true,
      "url": "https://themes.vivaldi.net/themes/ayRlXj8AJ0M/status.json",
+     "version": 1
+    },
+    {
+     "accentFromPage": false,
+     "accentOnWindow": true,
+     "accentSaturationLimit": 1,
+     "alpha": 1,
+     "backgroundImage": "chrome://vivaldi-data/thumbnail/5KQAHFWBMFEM4MZ354T43PDIKFJXXA6V.jpg",
+     "backgroundPosition": "stretch",
+     "blur": 0,
+     "buttons": {
+      "Back": "chrome://vivaldi-data/thumbnail/73ANRZC4EVBLGGD2766J4PTDGRLDKMTB.png",
+      "BreakMode": "chrome://vivaldi-data/thumbnail/KX27XZEUWSLXYPHX2E3NFTWYA2NQQTET.png",
+      "CalendarStatus": "chrome://vivaldi-data/thumbnail/G3EPIR4IXR7NL4BGSASHGJQAUPTCUVUZ.png",
+      "CaptureImages": "chrome://vivaldi-data/thumbnail/CPEA5AFHDEECXNQU4KWS5YGN7T7Z7PAR.png",
+      "Clock": "chrome://vivaldi-data/thumbnail/4T2CODBGVPQ3VWWHF6KMI22O2NVRPVYV.png",
+      "DownloadButton": "chrome://vivaldi-data/thumbnail/B5CJWKX4ELMPLV2A6KFXE6HRD4532YZB.png",
+      "Extensions": "chrome://vivaldi-data/thumbnail/MQ6BU2EZCK5YBIS5Y2PRASLYF3COO5ZW.png",
+      "FastForward": "chrome://vivaldi-data/thumbnail/DEQTFBGKQ3MJ6ZBZXTBVKFCXW3SBO2L7.png",
+      "Forward": "chrome://vivaldi-data/thumbnail/BJVFDIPGVMGHWNYQZE25DQCVNKA655UH.png",
+      "Home": "chrome://vivaldi-data/thumbnail/KZFAORDPHRUF5DHAJTYAXUKE5VBAOM6W.png",
+      "ImagesToggle": "chrome://vivaldi-data/thumbnail/HSLLEQXV7ZH4JUXVBIM57JEIAT23RO5N.png",
+      "MailBack": "chrome://vivaldi-data/thumbnail/73ANRZC4EVBLGGD2766J4PTDGRLDKMTB.png",
+      "MailCompose": "chrome://vivaldi-data/thumbnail/AUY5RSDCUBREZ2NRA3AFDSCNCOVQWZHE.png",
+      "MailForward": "chrome://vivaldi-data/thumbnail/BJVFDIPGVMGHWNYQZE25DQCVNKA655UH.png",
+      "MailMsgArchive": "chrome://vivaldi-data/thumbnail/RB3SLMAR4RBROJD5TDZSQASERRDZ3EHO.png",
+      "MailMsgAttach": "chrome://vivaldi-data/thumbnail/H2KTWKGDRRQM4QJZO4V2NVTXXARRJSD2.png",
+      "MailMsgDiscard": "chrome://vivaldi-data/thumbnail/KPNLV75R5LVY52YOUYLFMXHA7PIV5LIM.png",
+      "MailMsgEdit": "chrome://vivaldi-data/thumbnail/JDAPK25EJVYRGLSL3IZXXJ3S2BAO2NFY.png",
+      "MailMsgFlag": "chrome://vivaldi-data/thumbnail/PDJABGYJZPZ5DJIZLV73AJJSQOSMSKKG.png",
+      "MailMsgForward": "chrome://vivaldi-data/thumbnail/MHW7N5CEZUAO5AAUQYNN3JDU3V4PR237.png",
+      "MailMsgLabel": "chrome://vivaldi-data/thumbnail/7LAOGXZ6L2CCEZKURLPXKFX5D4M4FBFJ.png",
+      "MailMsgMove": "chrome://vivaldi-data/thumbnail/AZEPEOAAI24JUZDEABW4IMVNWX2CJ3PW.png",
+      "MailMsgReply": "chrome://vivaldi-data/thumbnail/UHPPHQ5BB7QOT4RP3NK6UMBOXB2BDFIM.png",
+      "MailMsgReplyToAll": "chrome://vivaldi-data/thumbnail/XUWNNMCQP322FS7KP2CJPXNLW2TYKUV4.png",
+      "MailMsgSend": "chrome://vivaldi-data/thumbnail/GJAWJGU4EP3YQUG3URL7IHZSDWIBJ7DZ.png",
+      "MailMsgShowHeaders": "chrome://vivaldi-data/thumbnail/PMJYAHGROUJJ7Z7WF6GOUJTULV5QA3YX.png",
+      "MailMsgSpam": "chrome://vivaldi-data/thumbnail/5G3HIQ7R3GC66TTXZJYN4LSABXYJT7WR.png",
+      "MailMsgStatusRead": "chrome://vivaldi-data/thumbnail/VTTRH4TFIGKOWERCX5KAQXIMWB6JVWFM.png",
+      "MailMsgStatusUnread": "chrome://vivaldi-data/thumbnail/FA25F2GHZW6Y74WMYJAWWQQGJCBWCFAS.png",
+      "MailMsgTrash": "chrome://vivaldi-data/thumbnail/WY4XWGNXAL5S7TSF257WUHXEXAPTBHZD.png",
+      "MailReload": "chrome://vivaldi-data/thumbnail/Q7P2FCDDPESESD7KKSSOSZFFPC7BKPOO.png",
+      "MailRenderingMethod": "chrome://vivaldi-data/thumbnail/LDLXEKEGN6KJI5TVPHXDXAHBQ5WCEDPK.png",
+      "MailStatus": "chrome://vivaldi-data/thumbnail/ACWV4HCFZMNR3Z3DOTGFO75MAUATJ52O.png",
+      "MailViewLayout": "chrome://vivaldi-data/thumbnail/YAGZ4IL7ZQ4N5V5DU6DMXAB5KAAD7WT7.png",
+      "MailViewThreading": "chrome://vivaldi-data/thumbnail/37FPKENS7XHHDCI3VTQROZ5A6WY4YYKE.png",
+      "PageActions": "chrome://vivaldi-data/thumbnail/LDLXEKEGN6KJI5TVPHXDXAHBQ5WCEDPK.png",
+      "PanelBookmarks": "chrome://vivaldi-data/thumbnail/JIXUHUIU5EEVAHAWLRRMMSWSV4IMWYBX.png",
+      "PanelCalendar": "chrome://vivaldi-data/thumbnail/G3EPIR4IXR7NL4BGSASHGJQAUPTCUVUZ.png",
+      "PanelContacts": "chrome://vivaldi-data/thumbnail/6E63HNKCTOJMFMY72PMMUZKS7PJY6HF5.png",
+      "PanelDownloads": "chrome://vivaldi-data/thumbnail/B5CJWKX4ELMPLV2A6KFXE6HRD4532YZB.png",
+      "PanelFeeds": "chrome://vivaldi-data/thumbnail/R62YRHINJVVTZJJ24OTYK4HG4DAHOJ2G.png",
+      "PanelHistory": "chrome://vivaldi-data/thumbnail/KVCSTVTHV7B6ISD2CBY2YI4SWXUFMEHS.png",
+      "PanelMail": "chrome://vivaldi-data/thumbnail/ACWV4HCFZMNR3Z3DOTGFO75MAUATJ52O.png",
+      "PanelNotes": "chrome://vivaldi-data/thumbnail/P7EFHMTP6WQOCZHRBH27FYYXWFIKICXY.png",
+      "PanelReadingList": "chrome://vivaldi-data/thumbnail/XUEUDVFSCQWTXZSMB2ERNOOSQLKAP74X.png",
+      "PanelSession": "chrome://vivaldi-data/thumbnail/SRT4337EQUDJCEYJ5RLZ2V3ZD3R6DJTY.png",
+      "PanelTasks": "chrome://vivaldi-data/thumbnail/ZUF2DIKA267YRY2PMWTRW6U75CRGWDZJ.png",
+      "PanelToggle": "chrome://vivaldi-data/thumbnail/YAGZ4IL7ZQ4N5V5DU6DMXAB5KAAD7WT7.png",
+      "PanelWeb": "chrome://vivaldi-data/thumbnail/24KIBJPP6XAGW2YAPJQVYXGNXJJPJNJJ.png",
+      "PanelWindow": "chrome://vivaldi-data/thumbnail/G7WQG26NPOJRJQBPGLWFUAXHODUORZCT.png",
+      "ReadingList": "chrome://vivaldi-data/thumbnail/XUEUDVFSCQWTXZSMB2ERNOOSQLKAP74X.png",
+      "Reload": "chrome://vivaldi-data/thumbnail/Q7P2FCDDPESESD7KKSSOSZFFPC7BKPOO.png",
+      "Rewind": "chrome://vivaldi-data/thumbnail/FJPANNADQCKGGQJO3VUVBCRPJ655EEYI.png",
+      "SearchField": "chrome://vivaldi-data/thumbnail/YRJWPGDRTN5E5EQ6TLBYIMOMBPR6GBM5.png",
+      "Settings": "chrome://vivaldi-data/thumbnail/W5WDL2PNKTZQOIHGEIE2IGGTIJLME4T5.png",
+      "Stop": "chrome://vivaldi-data/thumbnail/DVUJNMDYVPOSLY3XZ6GCNPPXN7BL2RPW.png",
+      "SyncStatus": "chrome://vivaldi-data/thumbnail/NPPMZJDP5JDV5YFXKVFEZO2UJQLAHD4X.png",
+      "TilingToggle": "chrome://vivaldi-data/thumbnail/NHNS6QT6D7GEC3XEZMMQLWVLLP2PNLMB.png",
+      "UpdateButton": "chrome://vivaldi-data/thumbnail/RP65MUQLOLZLR3NSAB7FOF5KHXQKEJNI.png",
+      "WorkspaceButton": "chrome://vivaldi-data/thumbnail/RQYRBFBGPECVTYBUEWONFHUDJ2BKOZ53.png"
+     },
+     "colorAccentBg": "#1057da",
+     "colorBg": "#efefe6",
+     "colorFg": "#333333",
+     "colorHighlightBg": "#4c70f0",
+     "colorPosition": "",
+     "colorWindowBg": "#edeef2",
+     "contrast": 1,
+     "dimBlurred": false,
+     "engineVersion": 1,
+     "id": "2095abae-48ef-4ae8-a81e-890e03a77211",
+     "name": "Xperience",
+     "preferSystemAccent": true,
+     "radius": 4,
+     "simpleScrollbar": false,
+     "transparencyTabBar": false,
+     "transparencyTabs": false,
+     "url": "https://themes.vivaldi.net/themes/ayRlXXnol0M/status.json",
      "version": 1
     }
    ]

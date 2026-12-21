@@ -62,6 +62,17 @@ function test_appimage_repairs_launchers_for_existing_binaries
     return $result
 end
 
+function test_herdr_phase_links_the_worktree_setup_plugin
+    set -l out (_boot --dry-run --profile desktop --only herdr)
+    assert_contains "herdr plugin link $REPO_ROOT/apps/herdr-worktree-setup" $out
+end
+
+function test_obsidian_flatpak_reaches_the_ssh_agent
+    # Git in the Obsidian sandbox must use the agent however Obsidian is launched.
+    set -l out (_boot --dry-run --profile desktop --only flatpak)
+    assert_contains 'flatpak override --user md.obsidian.Obsidian --filesystem=xdg-run/ssh-agent.socket --env=SSH_AUTH_SOCK=/run/user/'(id -u)'/ssh-agent.socket' $out
+end
+
 function test_desktop_flatpak_includes_thunderbird_esr
     set -l out (_boot --dry-run --profile desktop --only flatpak)
     assert_contains 'org.mozilla.thunderbird_esr' $out

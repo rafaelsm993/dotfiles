@@ -1,0 +1,26 @@
+# Per-repo worktree preparation, keyed by repo folder name.
+# copy: small untracked files/folders, duplicated so each branch can diverge.
+# link: heavy shared folders, symlinked to the source checkout.
+# Entries are paths relative to the checkout; existing worktree files always win.
+
+[repos.tramontina-sf]
+# .gitignore is `/*` (only force-app/ and manifest/ are tracked), so the whole
+# SFDX/Jest/ESLint toolchain lives untracked in the main checkout.
+copy = [
+    "sfdx-project.json",
+    "package.json",
+    "package-lock.json",
+    ".forceignore",
+    ".npmrc",
+    ".prettierrc",
+    ".prettierignore",
+    "eslint.config.js",
+    "jest.config.js",
+    "jest-mocks",
+    "config",
+    ".husky",
+    # Default org only; .sf/orgs (source tracking) stays per worktree.
+    ".sf/config.json",
+    ".sfdx/sfdx-config.json",
+]
+link = ["node_modules"]

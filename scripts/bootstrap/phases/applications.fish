@@ -30,6 +30,13 @@ function phase_flatpak
             run $pre flatpak install $target --noninteractive flathub $app
         end
     end
+
+    # Flatpaks only forward the agent when their launcher had SSH_AUTH_SOCK, and
+    # app launchers often do not: point git-using apps at the user agent directly.
+    for app in md.obsidian.Obsidian
+        contains -- $app $apps; or continue
+        run flatpak override --user $app --filesystem=xdg-run/ssh-agent.socket --env=SSH_AUTH_SOCK=/run/user/(id -u)/ssh-agent.socket
+    end
 end
 
 function phase_appimage

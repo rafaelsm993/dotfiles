@@ -40,6 +40,14 @@ function phase_herdr
     else
         log_warn "npx missing - skipped herdr agent skill (run the mise phase first)"
     end
+
+    # New worktrees get their untracked tooling (apps/herdr-worktree-setup/rules.toml).
+    set -l plugin $REPO_ROOT/apps/herdr-worktree-setup
+    if test $DOTFILES_DRY_RUN -eq 0; and herdr plugin list --json 2>/dev/null | string match -q -- "*\"plugin_root\":\"$plugin\"*"
+        log_skip "herdr worktree-setup plugin already linked"
+    else
+        run herdr plugin link $plugin
+    end
 end
 
 function phase_shell
