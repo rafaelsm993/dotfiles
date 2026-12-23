@@ -211,9 +211,9 @@ settings_window_translucent = true
 [theme]
 builtin = "Noctalia"
 community_palette = "Catppuccin Macchiato Blue"
-mode = "light"
+mode = "dark"
 source = "wallpaper"
-wallpaper_scheme = "vibrant"
+wallpaper_scheme = "faithful"
 
     [theme.templates]
     builtin_ids = [ "btop", "gtk3", "gtk4", "hyprland", "qt" ]
@@ -223,13 +223,13 @@ wallpaper_scheme = "vibrant"
 transition_on_startup = true
 
     [wallpaper.default]
-    path = "/home/user/Pictures/Wallpapers/winXP.jpg"
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
     [wallpaper.last]
-    path = "/home/user/Pictures/Wallpapers/winXP.jpg"
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
     [wallpaper.monitors.DP-3]
-    path = "/home/user/Pictures/Wallpapers/winXP.jpg"
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
 [widget.media]
 art_size = 96

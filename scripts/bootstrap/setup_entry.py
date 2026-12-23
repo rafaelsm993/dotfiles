@@ -35,7 +35,7 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
         if resume and saved is None:
             raise StateError('No saved setup; run ./bootstrap.sh to choose your installation.')
         if resume:
-            # Reopen the saved choices on the Review page; nothing runs until Start.
+            # Reopen the saved choices on the page you left; nothing runs until Start.
             profile = saved['profile']
             machine = 'vm' if 'feature:vmguest' in saved['selection'] else ('wsl' if profile == 'wsl' else 'pc')
         review = resume
@@ -47,13 +47,14 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                                     screen_theme=installed_screen_theme(),
                                     existing_run=saved is not None,
                                     catalog_loader=lambda chosen: catalog(repo, chosen),
-                                    machine=machine, drive=drive_report_for(repo), installed=pacman_installed)
+                                    machine=machine, drive=drive_report_for(repo), installed=pacman_installed,
+                                    resume_page=(saved or {}).get('wizard_page'))
                 if saved is not None and saved['profile'] == profile:
                     model.choices = {item['id']: item['id'] in saved['selection'] for item in items}
                     model.screen_theme = saved['screen_theme']
                     model.cleanup_confirmed = saved.get('cleanup_confirmed', False)
                 if review:
-                    model.page, review = len(PAGES) - 1, False
+                    model.page, review = model.resume_page, False
                 decision = wizard(model)
                 machine = decision.get('machine', machine)
                 if decision['action'] == 'resume':
@@ -64,6 +65,7 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                         raise StateError('Only an explicit Start decision authorizes installation.')
                     data = new_state(repo, decision['profile'], decision['selected'], decision['screen_theme'])
                     data['cleanup_confirmed'] = decision['cleanup_confirmed']
+                    data['wizard_page'] = decision.get('page', len(PAGES) - 1)
                     if saved is not None and saved['profile'] == data['profile']:
                         data['tasks'] = saved['tasks']
                     journal.save(data)

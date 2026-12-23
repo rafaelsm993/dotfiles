@@ -130,7 +130,9 @@ MACHINES = {'pc': ('desktop', 'This PC (bare-metal desktop)'),
 
 class WizardModel:
     def __init__(self, items, resolver, *, repo, profile, screen_theme='rei',
-                 existing_run=False, catalog_loader=None, machine=None, drive=None, installed=None):
+                 existing_run=False, catalog_loader=None, machine=None, drive=None, installed=None,
+                 resume_page=None):
+        self.resume_page = resume_page if resume_page is not None else len(PAGES) - 1
         self.drive = drive or ('unknown', '')
         self.installed = installed
         self.existing_run = existing_run
@@ -302,7 +304,7 @@ class WizardModel:
 
     def decision(self, action):
         return dict(action=action, schema=1, repo=self.repo, profile=self.profile, machine=self.machine,
-                    choices=dict(self.choices), selected=sorted(self.selected()),
+                    choices=dict(self.choices), selected=sorted(self.selected()), page=self.page,
                     screen_theme=self.screen_theme, cleanup_confirmed=self.cleanup_confirmed)
 
     def key(self, key):
@@ -349,11 +351,13 @@ class WizardModel:
                 self.toggle(identifier)
         elif key == 'ENTER':
             if self.page == 0 and rows and rows[self.cursor]['id'] == 'action:resume':
-                self.page, self.cursor = len(PAGES) - 1, 0  # saved choices, ready to Start
+                self.page, self.cursor = self.resume_page, 0  # back where you left off
                 return None
-            if self.page == 0 and rows and rows[self.cursor]['id'].startswith(('profile:', 'machine:')):
+            if self.page == 0 and rows and rows[self.cursor]['id'].startswith('profile:'):
                 self.toggle(rows[self.cursor]['id'])
                 return None
+            if self.page == 0 and rows and rows[self.cursor]['id'].startswith('machine:'):
+                self.toggle(rows[self.cursor]['id'])  # pick it, then continue like New setup
             if self.page < len(PAGES) - 1:
                 self.page += 1
                 self.cursor = 0

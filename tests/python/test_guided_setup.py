@@ -209,6 +209,48 @@ class OnlyOptionalPackages(unittest.TestCase):
         self.assertFalse([r['id'] for r in shown if r['required']])
 
 
+class WelcomeAndResumePage(unittest.TestCase):
+    def model(self, **kw):
+        return setup_ui.WizardModel(catalog_items('desktop'), resolve, repo='/r', profile='desktop',
+                                    catalog_loader=catalog_items, **kw)
+
+    def test_enter_or_l_on_a_machine_picks_it_and_moves_on(self):
+        for key in ('ENTER', 'l'):
+            model = self.model()
+            ids = [r['id'] for r in model.rows()]
+            model.cursor = ids.index('machine:vm')
+            self.assertIsNone(model.key(key))
+            self.assertEqual((model.machine, model.page), ('vm', 1), key)
+
+    def test_quitting_remembers_the_page(self):
+        model = self.model()
+        model.page = 3
+        self.assertEqual(model.key('q')['page'], 3)
+
+    def test_resume_row_returns_to_the_saved_page(self):
+        model = self.model(existing_run=True, resume_page=4)
+        self.assertEqual(model.rows()[model.cursor]['id'], 'action:resume')
+        model.key('ENTER')
+        self.assertEqual(model.page, 4)
+
+    def test_resume_flag_reopens_the_page_where_you_quit(self):
+        import setup_entry
+        from unittest.mock import patch as mock
+        pages = []
+
+        def quit_on_page_3(model):
+            model.page = 3
+            return model.key('q')
+
+        def look(model):
+            pages.append(model.page)
+            return model.key('q')
+        with tempfile.TemporaryDirectory() as tmp, mock.dict(os.environ, {'XDG_STATE_HOME': tmp}):
+            setup_entry.interactive_setup(ROOT, 'desktop', wizard=quit_on_page_3)
+            setup_entry.interactive_setup(ROOT, 'desktop', resume=True, wizard=look)
+        self.assertEqual(pages, [3])
+
+
 class CleanupPage(unittest.TestCase):
     def model(self, installed):
         def item(identifier, **extra):

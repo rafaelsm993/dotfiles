@@ -25,8 +25,12 @@ def validate_state(data):
     fields = {'schema', 'repo', 'profile', 'selection', 'screen_theme', 'tasks', 'checkpoint', 'cleanup_confirmed'}
     def text(value):
         return isinstance(value, str) and bool(value) and not any(ord(c) < 32 or ord(c) == 127 for c in value)
-    if not isinstance(data, dict) or set(data) != fields or type(data.get('schema')) is not int or data['schema'] != 1:
+    if (not isinstance(data, dict) or set(data) - {'wizard_page'} != fields or
+            type(data.get('schema')) is not int or data['schema'] != 1):
         raise StateError('corrupt or unsupported journal schema; preserve it and explicitly reset after review')
+    page = data.get('wizard_page', 0)
+    if type(page) is not int or not 0 <= page < 16:
+        raise StateError('invalid journal wizard page')
     if not text(data['repo']) or not Path(data['repo']).is_absolute() or data['profile'] not in ('desktop', 'wsl'):
         raise StateError('invalid journal repository or profile')
     if (not isinstance(data['selection'], list) or not all(text(x) for x in data['selection']) or
