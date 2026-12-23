@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 from setup import catalog, drive_report_for, export_selection, resolve
-from setup_state import Journal, Runner, StateError, new_state, terminal_backend
+from setup_state import Journal, Runner, StateError, new_state, quiet_probe, terminal_backend
 from setup_ui import PAGES, WizardModel, checkpoint_action, failure_action, run_wizard
 
 
@@ -18,6 +18,10 @@ def installed_screen_theme(path=Path('/etc/sddm.conf.d/90-dotfiles-screen-theme.
     except (OSError, configparser.Error):
         value = ''
     return value if value in ('rei', 'anime-sea', 'moon-wreck', 'berserk') else 'rei'
+
+
+def pacman_installed(name):
+    return quiet_probe(('pacman', '-Qq', '--', name)) == 0
 
 
 def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executor=None,
@@ -43,7 +47,7 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                                     screen_theme=installed_screen_theme(),
                                     existing_run=saved is not None,
                                     catalog_loader=lambda chosen: catalog(repo, chosen),
-                                    machine=machine, drive=drive_report_for(repo))
+                                    machine=machine, drive=drive_report_for(repo), installed=pacman_installed)
                 if saved is not None and saved['profile'] == profile:
                     model.choices = {item['id']: item['id'] in saved['selection'] for item in items}
                     model.screen_theme = saved['screen_theme']

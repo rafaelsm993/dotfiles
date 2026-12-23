@@ -255,7 +255,13 @@ def _verifier(phase, repo, home, root, data, rows, configs, command, probe):
         if phase == 'obs':
             # Do not read OBS websocket credentials. Minimal new read-only probe
             # must live next to configure.py to avoid duplicating its policy.
-            return ok('/usr/bin/python3','-B',str(repo/'apps/obs/configure.py'),'--check','--config-root',os.environ.get('DOTFILES_OBS_CONFIG_ROOT',str(home/'.var/app/com.obsproject.Studio/config/obs-studio')))
+            config = os.environ.get('DOTFILES_OBS_CONFIG_ROOT',str(home/'.var/app/com.obsproject.Studio/config/obs-studio'))
+            if not (Path(config)/'user.ini').is_file():
+                # Never opened: OBS writes its config on first launch, and the phase
+                # only edits an existing one. Every resume re-probes this, so once
+                # OBS has been opened the phase runs and must pass the check.
+                return True
+            return ok('/usr/bin/python3','-B',str(repo/'apps/obs/configure.py'),'--check','--config-root',config)
         if phase == 'vivaldi':
             return (ok('/usr/bin/python3','-B',str(repo/'apps/vivaldi/look.py'),'check','--profile',os.environ.get('DOTFILES_VIVALDI_PROFILE',str(home/'.config/vivaldi/Default'))) and
                     ok('systemctl','--user','is-enabled','--quiet','dotfiles-vivaldi-look.timer'))

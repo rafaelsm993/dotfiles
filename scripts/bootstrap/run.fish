@@ -23,6 +23,9 @@ function bootstrap_run
     end
 
     log_warn "Next steps (manual):"
+    if test $PROFILE = desktop; and should_run obs; and not test -f $HOME/.var/app/com.obsproject.Studio/config/obs-studio/user.ini
+        echo "  - OBS instant replay: open OBS once, close it, then ./bootstrap.sh --resume"
+    end
     if test $PROFILE = wsl
         echo "  - Run 'wsl --shutdown' from Windows if /etc/wsl.conf changed"
     end

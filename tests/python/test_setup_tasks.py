@@ -203,9 +203,26 @@ class TaskTests(unittest.TestCase):
         codes[('findfs','LABEL=FILES')] = 127
         with patch.object(tasks.shutil,'which',return_value=None):
             for identifier,task in built.items():
+                if identifier == 'obs':
+                    continue  # never-opened OBS: nothing to configure (test_obs_waits_for_first_launch)
                 with self.subTest(phase=identifier):
                     self.assertFalse(task.verify())
         self.assertFalse(any('restart' in argv for argv in calls))
+
+    def test_obs_waits_for_first_launch_then_must_be_configured(self):
+        tasks, repo, home, data, built, calls, codes = self.fixture(['obs'], [
+            ('config:apps/obs','stow','scripts/bootstrap/profiles.fish','apps/obs'),
+            ('app:flatpak:com.obsproject.Studio','flatpak','scripts/flatpak.txt','com.obsproject.Studio')])
+        root = home/'.var/app/com.obsproject.Studio/config/obs-studio'
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('DOTFILES_OBS_CONFIG_ROOT', None)
+            self.assertTrue(built['obs'].verify(), 'OBS never opened: nothing to configure yet, not a failure')
+            root.mkdir(parents=True)
+            (root/'user.ini').write_text('[General]\n')
+            check = ('/usr/bin/python3','-B',str(repo/'apps/obs/configure.py'),'--check','--config-root',str(root))
+            self.assertFalse(built['obs'].verify(), 'opened but unconfigured OBS must run the phase')
+            codes[check] = 0
+            self.assertTrue(built['obs'].verify())
 
     def test_unknown_backend_phase_is_rejected_before_execution(self):
         with self.assertRaisesRegex(importlib.import_module('setup_tasks').StateError,'unmapped'):

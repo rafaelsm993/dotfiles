@@ -111,10 +111,10 @@ class ModelTests(unittest.TestCase):
             def refresh(self):
                 pass
         model = self.model()
-        model.page = 1
+        model.page = 2
         screen = Screen(80)
         ui.render(screen, model)
-        selected = [x for x in screen.writes if 'package:fish' in x[2]]
+        selected = [x for x in screen.writes if 'app:browser' in x[2]]
         self.assertTrue(selected)
         self.assertTrue(selected[0][3] & ui.curses.A_REVERSE)
         self.assertTrue(selected[0][3] & ui.curses.A_BOLD)

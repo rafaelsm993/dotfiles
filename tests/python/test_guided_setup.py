@@ -150,14 +150,25 @@ class VimMotions(unittest.TestCase):
         model.key('h')
         self.assertEqual(model.page, 1)
 
-    def test_l_h_expand_and_collapse_a_group(self):
+    def test_o_toggles_a_group_and_h_l_always_change_page(self):
         model = self.model()
         model.page = 3
         self.assertEqual(model.rows()[0]['id'], 'group:shell')
-        model.key('l')
+        model.key('o')
         self.assertEqual((model.page, model.expanded), (3, {'shell'}))
-        model.key('h')
+        model.key('o')
         self.assertEqual((model.page, model.expanded), (3, set()))
+        model.key('l')
+        self.assertEqual((model.page, model.expanded), (4, set()))
+        model.page, model.cursor = 3, 0
+        model.key('h')
+        self.assertEqual(model.page, 2)
+
+    def test_o_does_nothing_on_a_normal_row(self):
+        model = self.model()
+        before = model.selected()
+        model.key('o')
+        self.assertEqual((model.page, model.selected()), (1, before))
 
     def test_menus_take_j_k_l(self):
         self.assertEqual(setup_ui.menu_key('j', 0, 3), (1, None))
@@ -167,8 +178,81 @@ class VimMotions(unittest.TestCase):
         self.assertEqual(setup_ui.menu_key('q', 1, 3), (1, 'save'))
 
     def test_footer_teaches_the_vim_keys(self):
-        for text in ('j/k', 'g/G', 'h/l', 'Space'):
+        for text in ('j/k', 'g/G', 'h/l', 'Space', 'o open/close group'):
             self.assertIn(text, setup_ui.FOOTER)
+
+
+class OnlyOptionalPackages(unittest.TestCase):
+    def test_platform_page_lists_only_what_space_can_toggle(self):
+        def item(identifier, required):
+            return dict(id=identifier, label=identifier, kind=identifier.split(':')[0], default=True,
+                        required=required, requires=[])
+        rows = [item('package:pacman:fish', True), item('package:pacman:git', True),
+                item('package:pacman:vlc', False), item('tool:npm:prettier', False)]
+        model = setup_ui.WizardModel(rows, resolve, repo='/r', profile='desktop')
+        model.page = 1
+        ids = [r['id'] for r in model.rows()]
+        self.assertEqual(ids[:2], ['package:pacman:vlc', 'tool:npm:prettier'])
+        self.assertEqual(ids[2], 'info:required')
+        self.assertIn('2 required packages', model.rows()[2]['label'])
+        model.cursor = 2
+        before = model.selected()
+        model.key('SPACE')
+        self.assertEqual(model.selected(), before)
+        self.assertIn('package:pacman:fish', model.decision('start')['selected'])
+
+    def test_real_desktop_catalog_hides_required_packages(self):
+        model = setup_ui.WizardModel(setup.catalog(ROOT, 'desktop'), setup.resolve, repo=str(ROOT), profile='desktop')
+        model.page = 1
+        shown = [r for r in model.rows() if not r['id'].startswith('info:')]
+        self.assertTrue(shown)
+        self.assertFalse([r['id'] for r in shown if r['required']])
+
+
+class CleanupPage(unittest.TestCase):
+    def model(self, installed):
+        def item(identifier, **extra):
+            return dict(dict(id=identifier, label=identifier, kind=identifier.split(':')[0], default=True,
+                             required=False, requires=[]), **extra)
+        rows = [item('feature:cleanup'), item('remove:firefox', requires=['feature:cleanup']),
+                item('remove:flameshot', requires=['feature:cleanup']),
+                item('feature:hermes', default=False), item('feature:loginactivate', default=False)]
+        model = setup_ui.WizardModel(rows, resolve, repo='/r', profile='desktop',
+                                     installed=lambda name: name in installed)
+        model.page = setup_ui.PAGES.index('Remove apps and extras')
+        return model
+
+    def test_only_installed_apps_are_offered_for_removal(self):
+        ids = [r['id'] for r in self.model({'firefox'}).rows()]
+        self.assertIn('remove:firefox', ids)
+        self.assertNotIn('remove:flameshot', ids)
+
+    def test_uninstalled_listed_apps_are_not_selected(self):
+        decision = self.model({'firefox'}).decision('start')
+        self.assertIn('remove:firefox', decision['selected'])
+        self.assertNotIn('remove:flameshot', decision['selected'])
+
+    def test_nothing_installed_says_so_and_hides_the_switches(self):
+        rows = self.model(set()).rows()
+        ids = [r['id'] for r in rows]
+        self.assertNotIn('feature:cleanup', ids)
+        self.assertNotIn('action:confirm-cleanup', ids)
+        self.assertTrue(any('Nothing to remove' in r['label'] for r in rows))
+
+    def test_every_row_says_what_it_does(self):
+        labels = {r['id']: r['label'] for r in self.model({'firefox'}).rows()}
+        self.assertIn('Vivaldi', labels['remove:firefox'])
+        self.assertIn('backup', labels['feature:hermes'])
+        self.assertIn('nothing is removed', labels['feature:hermes'])
+        self.assertIn('login screen', labels['feature:loginactivate'])
+        self.assertIn('personal files', labels['action:confirm-cleanup'])
+        headers = [r['label'] for r in self.model({'firefox'}).rows() if r['id'].startswith('info:')]
+        self.assertTrue(any(h.startswith('REMOVE') for h in headers))
+        self.assertTrue(any(h.startswith('EXTRAS') for h in headers))
+
+    def test_every_listed_removal_has_a_reason(self):
+        for name in setup.read_rows(ROOT / 'scripts/remove-desktop.txt'):
+            self.assertIn(name, setup_ui.REMOVAL_REASONS)
 
 
 class WizardPalette(unittest.TestCase):

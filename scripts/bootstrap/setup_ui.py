@@ -9,9 +9,24 @@ import os
 import sys
 
 PAGES = ('Welcome', 'Platform and tools', 'Applications', 'Configurations',
-         'Projects', 'Appearance', 'Cleanup and opt-ins', 'Review')
-FOOTER = ('j/k move | g/G top/bottom | Ctrl-d/u half page | Space toggle | '
-          'h/l back/next (expand/collapse on groups) | Enter next | Esc back | q save/exit')
+         'Projects', 'Appearance', 'Remove apps and extras', 'Review')
+# Why each scripts/remove-desktop.txt package goes (what replaces it).
+REMOVAL_REASONS = {
+    'micro': 'terminal editor; Neovim replaces it',
+    'cachyos-micro-settings': "CachyOS's settings for micro",
+    'alacritty': 'terminal; WezTerm replaces it',
+    'firefox': 'browser; Vivaldi replaces it',
+    'meld': 'diff tool; Neovim diff replaces it',
+    'shelly': 'graphical package manager; pacman/yay are used',
+    'flameshot': 'screenshots; Swash replaces it',
+}
+EXTRAS = {
+    'feature:hermes': 'Hermes Agent: install it and restore the newest backup from FILES/Backups/hermes '
+                      '(nothing is removed)',
+    'feature:loginactivate': 'Themed login screen (SDDM) from the next boot; never restarts your session',
+}
+FOOTER = ('j/k move | g/G top/bottom | Ctrl-d/u half page | Space toggle | o open/close group | '
+          'h/l or Esc/Enter back/next page | q save/exit')
 HALF_PAGE = 10
 TOKYO_NIGHT = {'mode': 'tokyo', 'surface': '#1a1b26', 'on_surface': '#c0caf5', 'primary': '#7aa2f7',
                'secondary': '#bb9af7', 'error': '#f7768e'}
@@ -115,8 +130,9 @@ MACHINES = {'pc': ('desktop', 'This PC (bare-metal desktop)'),
 
 class WizardModel:
     def __init__(self, items, resolver, *, repo, profile, screen_theme='rei',
-                 existing_run=False, catalog_loader=None, machine=None, drive=None):
+                 existing_run=False, catalog_loader=None, machine=None, drive=None, installed=None):
         self.drive = drive or ('unknown', '')
+        self.installed = installed
         self.existing_run = existing_run
         self.catalog_loader = catalog_loader
         self.items = list(items)
@@ -130,9 +146,21 @@ class WizardModel:
         self.cursor = 0
         self.expanded = set()
         self.message = ''
+        self._skip_absent_removals()
         self.machine = machine or ('wsl' if profile == 'wsl' else 'pc')
         self.detected = self.machine
         self._guest_tools(self.machine == 'vm')
+
+    def removable(self):
+        """Removal candidates actually installed now (all of them when not probed)."""
+        rows = [x for x in self.items if x['kind'] == 'remove']
+        return [x for x in rows if self.installed is None or self.installed(x['id'].split(':', 1)[1])]
+
+    def _skip_absent_removals(self):
+        present = {x['id'] for x in self.removable()}
+        for item in self.items:
+            if item['kind'] == 'remove' and item['id'] not in present:
+                self.choices[item['id']] = False
 
     def _guest_tools(self, wanted):
         if any(x['id'] == 'feature:vmguest' for x in self.items):
@@ -193,6 +221,7 @@ class WizardModel:
         self.cleanup_confirmed = False
         self.page = self.cursor = 0
         self.expanded.clear()
+        self._skip_absent_removals()
 
     def rows(self):
         def row(identifier, label):
@@ -205,14 +234,21 @@ class WizardModel:
                             for key, (_, label) in MACHINES.items())
             return rows
         if self.page == 1:
-            return [x for x in self.items if x['kind'] in ('package', 'tool')]
+            platform = [x for x in self.items if x['kind'] in ('package', 'tool')]
+            required = [x for x in platform if x['required']]
+            rows = [x for x in platform if not x['required']]
+            if required:
+                rows.append(row('info:required', f'+ {len(required)} required packages, always installed '
+                                '(the base system; listed on Review)'))
+            return rows
         if self.page == 2:
             return [x for x in self.items if x['kind'] == 'app']
         if self.page == 3:
             result = []
             configs = [x for x in self.items if x['kind'] == 'config']
             for category in sorted({x['id'].split(':', 1)[1].split('/')[0] for x in configs}):
-                result.append(row('group:' + category, category + ' (Right/Left expand/collapse)'))
+                result.append(row('group:' + category, ('v ' if category in self.expanded else '> ') + category +
+                                  ' (o to ' + ('close' if category in self.expanded else 'open') + ')'))
                 if category in self.expanded:
                     result.extend(x for x in configs if x['id'].startswith('config:' + category + '/'))
             return result
@@ -221,9 +257,22 @@ class WizardModel:
         if self.page == 5:
             return [row('theme:' + name, name) for name in ('rei', 'anime-sea', 'moon-wreck', 'berserk')]
         if self.page == 6:
-            return [x for x in self.items if x['kind'] == 'remove' or x['id'] in
-                    ('feature:cleanup', 'feature:hermes', 'feature:loginactivate')] + [
-                        row('action:confirm-cleanup', 'Explicitly confirm selected removals (still dependency-checked)')]
+            rows = [row('info:remove', 'REMOVE APPS this setup replaces (only ones installed now)')]
+            present = self.removable()
+            if present and any(x['id'] == 'feature:cleanup' for x in self.items):
+                rows.append(row('feature:cleanup', 'Remove the checked apps below'))
+                rows.extend(row(x['id'], 'Remove ' + x['id'].split(':', 1)[1] + ': ' +
+                                REMOVAL_REASONS.get(x['id'].split(':', 1)[1], 'not used by this setup'))
+                            for x in present)
+                rows.append(row('action:confirm-cleanup', 'Yes, really remove them (pacman checks dependencies '
+                                'first; personal files and settings are kept)'))
+            else:
+                rows.append(row('info:nothing', 'Nothing to remove: none of the listed apps are installed'))
+            extras = [row(x['id'], EXTRAS.get(x['id'], x['label'])) for x in self.items if x['id'] in EXTRAS]
+            if extras:
+                rows.append(row('info:extras', 'EXTRAS (off unless you turn them on; Space toggles)'))
+                rows.extend(extras)
+            return rows
         return [row('action:start', 'Start selected setup'), row('action:back', 'Back to choices'),
                 row('action:save', 'Save without installing')] + [
                     row('review:' + x['id'], self.review_line(x)) for x in self.items if x['id'] in self.selected()]
@@ -260,15 +309,16 @@ class WizardModel:
             key = 'DOWN'
         elif key == 'k':
             key = 'UP'
-        elif key == 'l':
-            key = 'RIGHT' if group and current[6:] not in self.expanded else 'ENTER'
-        elif key == 'h':
-            if group and current[6:] in self.expanded:
-                key = 'LEFT'
-            elif self.page == 0:
+        elif key == 'o':
+            if not group:
                 return None
-            else:
-                key = 'ESC'
+            key = 'LEFT' if current[6:] in self.expanded else 'RIGHT'
+        elif key == 'l':
+            key = 'ENTER'
+        elif key == 'h':
+            if self.page == 0:
+                return None
+            key = 'ESC'
         if key in ('g', 'G', 'CTRL_D', 'CTRL_U'):
             last = max(0, len(rows) - 1)
             self.cursor = {'g': 0, 'G': last, 'CTRL_D': min(last, self.cursor + HALF_PAGE),
@@ -291,7 +341,7 @@ class WizardModel:
                 self.expanded.discard(category)
         elif key == 'SPACE' and rows:
             identifier = rows[self.cursor]['id']
-            if not identifier.startswith(('action:', 'review:')) or identifier == 'action:confirm-cleanup':
+            if not identifier.startswith(('action:', 'review:', 'info:')) or identifier == 'action:confirm-cleanup':
                 self.toggle(identifier)
         elif key == 'ENTER':
             if self.page == 0 and rows and rows[self.cursor]['id'] == 'action:resume':
@@ -326,7 +376,7 @@ def render(screen, model):
     write(0, f'{model.page + 1}/{len(PAGES)} {PAGES[model.page]} - {model.profile} ({model.machine})', THEME['header'])
     context = (model.repo + ' | Enter on a machine picks it; Enter on New setup continues') if model.page == 0 else (
         'Existing preset is preserved unless changed; only Rei provides animated locking.' if model.page == 5 else
-        'Defaults are not removal consent. Personal files are never cleanup targets.' if model.page == 6 else
+        'Nothing is removed unless you also tick "Yes, really remove them".' if model.page == 6 else
         'Manual auth/session checkpoints; resume with ./bootstrap.sh --resume' if model.page == 7 else '')
     write(1, context)
     if model.page == 0 and model.drive[1]:
