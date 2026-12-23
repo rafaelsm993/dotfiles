@@ -444,7 +444,8 @@ def interact(screen, model):
             return decision
 
 
-def _action_menu(screen, title, options):
+def _action_menu(screen, title, options, body=()):
+    """Title, then as much of body (newest last) as fits, then the menu, which always shows."""
     apply_palette(screen, load_palette())
     screen.keypad(True)
     cursor = 0
@@ -452,6 +453,9 @@ def _action_menu(screen, title, options):
         height, width = screen.getmaxyx()
         screen.erase()
         lines = textwrap.wrap(title, max(1, width - 1))
+        room = max(0, height - len(lines) - len(options) - 1)
+        shown = list(body)[-room:] if room else []
+        lines += shown
         for y, text in enumerate(lines + [label for _, label in options] + ['j/k choose | l/Enter accept | q save/exit']):
             if y >= height:
                 break
@@ -471,11 +475,18 @@ def _action_menu(screen, title, options):
             return options[choice][0]
 
 
-def failure_action(task_id):
+def failure_action(task_id, title=None, lines=(), log=None, undo=False):
     """Call AFTER Runner.run returns 1, outside the backend's terminal lifetime."""
+    head = f'Step failed: {title or task_id} ({task_id})'
+    body = [f'Full log: {log}' if log else 'Last lines of its output:']
+    body += ['  ' + line for line in lines] + ['']
+    options = [('retry', 'Retry this step')]
+    if undo:
+        options.append(('undo', f'Undo this step (by hand: ./bootstrap.sh --undo {task_id})'))
+    options += [('back', 'Back to choices'),
+               ('save', 'Save and exit (resume later: ./bootstrap.sh --resume)')]
     try:
-        return curses.wrapper(_action_menu, 'Failed phase: ' + task_id,
-                              [('retry', 'Retry failed phase'), ('back', 'Back to choices'), ('save', 'Save and exit')])
+        return curses.wrapper(_action_menu, head, options, body)
     except (KeyboardInterrupt, curses.error):
         return 'save'
 

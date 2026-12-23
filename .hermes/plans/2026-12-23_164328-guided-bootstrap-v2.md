@@ -100,6 +100,20 @@ Host facts for rollback (read here):
 
 **Handoff:** counts, VM snapper facts, timings.
 
+**Wave 0 handoff (done 2026-12-23 16:55):**
+- **HOST gate:** `GATE_EXIT=0`, fish `# pass 51, fail 0`, Python `Ran 426 tests … OK (skipped=1)`.
+- **VM (screenshot, fresh install + partial bootstrap):**
+  - `/` is btrfs `subvol=/@`, `compress=zstd:3`.
+  - Installed: `snapper 0.13.2-2.1` and `limine-snapper-sync 1.33.2-1`.
+  - `sudo snapper list-configs` shows a `root` config on `/`. Python is 3.14.10.
+  - The CachyOS installer provides these; none of our manifests list snapper.
+- **Stop/go:** GO for Wave 3 as planned. snapper needs no install or config step.
+- **snap-pac on the VM: not checked** (the query was typed as `snap pac`). It doesn't matter: Wave 3 creates its
+  own pre/post pairs with `snapper create`, independent of snap-pac.
+- **Timings:** deferred to Wave 6, compared against a VM run of the pre-change commit.
+- **Repo state:** uncommitted changes from earlier work (`setup_entry.py`, `setup_state.py`, `setup_ui.py`,
+  `test_guided_setup.py`, `apps/vivaldi/look-and-feel/look-and-feel.json`). Wave 1 builds on top of them.
+
 ## Wave 1: Module registry (single source of truth)
 
 **Objective:** each step is declared once, in `scripts/bootstrap/modules.toml`. The fish order,
@@ -289,6 +303,28 @@ same fish count as Wave 0 and Python +6.
 
 **Exit:** `grep -n "OPT_IN_PHASES projects\|set -g PHASES packages" scripts/bootstrap/profiles.fish` prints nothing.
 
+**Wave 1 handoff (done 2026-12-23):**
+- **Created:**
+  - `scripts/bootstrap/modules.toml`: 27 steps, each with `title` + `why`.
+  - `scripts/bootstrap/registry.py`: rejects unknown keys, duplicate ids, unknown profiles, and dependencies
+    that aren't declared earlier.
+  - `tests/python/test_registry.py`: 7 tests.
+- **Repointed:**
+  - `setup_tasks.py`: `RERUN_PHASES`/`MODULES`/`OWNERS`/`DEPENDENCIES` now come from the registry.
+  - `profiles.fish`: `PHASES` and `OPT_IN_PHASES` now come from `registry.py`.
+- **Gate:** `GATE_EXIT=0`, fish 51 pass, Python `Ran 433 … OK (skipped=1)`. That's +7 over Wave 0's 426.
+  Exit grep prints nothing.
+- **Deviations:**
+  - 7 tests instead of 6. Added: unknown keys and undeclared dependencies are rejected; `RERUN_PHASES` is pinned too.
+  - `rerun` is a step flag, not a separate list.
+  - Removed the plan's `system` key. It has no consumer until Wave 3, which adds it with its test.
+  - Prerequisite already met: `bootstrap.sh:57` already installs `python` with fish/git/stow.
+  - `--help` now lists the opt-in steps in run order (`vmguest loginactivate projects repos hermes`) instead of
+    the old hand-written order. The set is the same; only the text order changed.
+  - `bootstrap.fish --help` takes 0.13 s, including the two registry calls.
+- **Left as is:** the `test_selection_backend.py:21` fixture sets its own `OPT_IN_PHASES` on purpose; it's a
+  test-local preamble.
+
 ## Wave 2: Explain every step and show what's happening (UI)
 
 **Objective:**
@@ -319,6 +355,31 @@ Tests to write (RED first):
 2. `test_failure_menu_offers_undo_with_its_command`: undo row text contains the exact undo command for that step (from Wave 3; until then the row is hidden; test asserts hidden when the step has no undo).
 3. `test_log_files_are_private_and_rotated`: mode 0600, max 3 per step.
 4. `test_runner_rows_use_registry_titles`: step rows show `title`, not the id.
+
+**Wave 2 handoff (done 2026-12-23):**
+- **Changed design: no curses screen while a step runs.** Steps prompt interactively (sudo, yay, `gh auth login`),
+  so they must own the terminal. Instead:
+  - Each step prints a header in the Noctalia primary colour: "── Step i/N: <title>", then its `why` and its log path.
+  - The step runs on a pseudo-terminal (new `setup_logs.py`). Output stays live on screen and is copied to
+    `<state>/logs/<step>.log`: folder 0700, files 0600, last 3 runs kept, written by the single runner.
+- **Failure screen:**
+  - Shows "Step failed: <title> (<id>)", the full log path and the newest log lines, without colour codes and with
+    progress bars at their final state. The lines are trimmed to fit, so the menu always shows.
+  - Menu: Retry this step / Back to choices / Save and exit (resume later: `./bootstrap.sh --resume`).
+- **Not built yet:**
+  - The Undo row comes in Wave 3.
+  - The plan's **Skip** row is dropped. The Runner has no "skipped" status, and skipping would leave dependent
+    steps running on a missing prerequisite. "Back to choices" and unticking the item does the same safely.
+- **Runner:** calls `backend.step(task, i, N)` before each step, including before its sign-in command, so sign-in
+  output is logged too.
+- **Verified on a real pseudo-terminal:**
+  - A typed answer reaches the step.
+  - A hidden password typed at a no-echo prompt is not in any log.
+  - Ctrl+C in the step → exit 130, so the Runner marks it interrupted.
+  - A missing program → 127.
+- **Tests:** new `tests/python/test_setup_logs.py` (9) and 3 failure-screen/entry tests in
+  `test_setup_ui.py`/`test_setup_entry.py`. One secrets guard: no phase echoes `$…TOKEN/SECRET/PASS…`.
+- **Gate:** `GATE_EXIT=0`, fish 51, Python `Ran 445 … OK (skipped=1)` (+12).
 
 ## Wave 3: Undo the current step
 
@@ -356,6 +417,45 @@ before the step and `… --type post --pre-number N` after it.
 **VM acceptance:** run to `obs`, then undo `vivaldi`. Check that Vivaldi's prefs are restored to the
 pre-step backup and that `snapper list` shows the pre/post pair.
 
+**Wave 3 handoff (done 2026-12-23):**
+- **New `scripts/bootstrap/undo.py`:**
+  - `Store`: snapper pre/post, home manifest, undo.
+  - `Guard`: the Runner hook. `before`/`after` run around every step, including failed or interrupted ones.
+  - `undo_step`: explains the undo, asks y/N, reverts, and marks the step `pending` / `undone`.
+  - Store location `<state>/undo/<step>/`, folders 0700, files 0600. Only the latest run of each step can be undone.
+- **New registry keys in `modules.toml`:**
+  - `system = true` on 12 steps: packages, aur, appsdrive, wslconf, services, vmguest, obs, prune, login,
+    loginactivate, shell. A contract test checks that this list equals the steps whose phase, or a helper it calls,
+    uses `sudo`.
+  - `home` on stow (`@stow` = every linked file, its `.pre-stow.*` backup and the folders it creates), desktop,
+    obs, vivaldi and git. Only paths ending in `/` are watched recursively.
+  - `undo_note` on desktop, vivaldi, git and flatpak.
+- **Safety rules, each covered by a test:**
+  - A file changed after the step is kept and reported.
+  - A folder the step created is removed only when empty.
+  - If the system undo fails, home files are not touched.
+  - Undo data is skipped rather than failing the step: no snapper config, a failed snapshot, or more than
+    50 MB / 5000 files to copy.
+- **Entry points:**
+  - The failure menu shows "Undo this step (by hand: ./bootstrap.sh --undo ID)" when there's something to undo,
+    then returns to the menu.
+  - `./bootstrap.sh --undo` lists the steps that can be undone; `--undo STEP` undoes one. It names the done steps
+    that depend on it, which re-run on `--resume`.
+- **Bug caught against real snapper:** `list-configs` draws its table with `│`, not `|`.
+  - Now uses `snapper --csvout --no-headers list-configs`, which prints `root,/` on both the host and the VM.
+  - The test pins that output, plus a host test that skips when there's no snapper config.
+- **Measured on this host (read-only scan):**
+
+  | Step | Entries | Copied | Time |
+  |---|---|---|---|
+  | stow | 460 | 0.1 MB | 0.02 s |
+  | vivaldi | — | 6.4 MB | — |
+  | obs, desktop, git | — | < 0.05 MB each | — |
+
+- **Not verified yet:** a real `sudo snapper create` / `undochange`. It needs your password and a pushed commit for
+  the VM, so it moves to Wave 6 scenario 4.
+- **Gate:** `GATE_EXIT=0`, fish 51, Python `Ran 465 … OK (skipped=1)` (+20).
+
 ## Wave 4: Generations and drift (Nix-inspired)
 
 **Objective:**
@@ -380,6 +480,33 @@ Out of scope (A4):
 **Files:**
 - Create: `scripts/bootstrap/generations.py`, `tests/python/test_generations.py`
 - Modify: `setup.py` (`--diff`, `--generations`), `bootstrap.sh` (pass-through flags)
+
+**Wave 4 handoff (done 2026-12-23):**
+- **New `scripts/bootstrap/generations.py`:** each fully successful wizard run writes `<state>/generations/<n>.json`
+  (folder 0700, files 0600). A generation holds:
+  - the commit SHA and whether the checkout was dirty, the profile and selection;
+  - the declared pacman/aur/flatpak/appimage/stow sets and the installed versions of the declared items;
+  - the `pacman -Qqe` and flatpak app baseline;
+  - each step's snapper pair.
+- **`./bootstrap.sh --generations`** lists them.
+- **`./bootstrap.sh --diff`** compares the saved selection with the machine, against the newest generation:
+  - declared but not installed;
+  - config links missing or not pointing into the repo;
+  - installed by hand since that generation and not declared;
+  - a note when the dotfiles commit has moved.
+- **Change from the plan, "undeclared":** it means *explicitly installed since the newest generation*. A fresh
+  CachyOS has around 200 explicit installer packages, so "explicit minus declared" would be noise.
+- **Bugs found by running it on this host (temp state only):**
+  - `flatpak list --app` hides extensions, so the OBS VkCapture plugin looked missing. Declared checks now list all refs.
+  - Stow's built-in ignore list (`.gitignore`, `README*` at the top…) wasn't applied. `undo.stow_files()` now
+    applies it for both undo and diff. Cross-checked: `stow -n` links 42 files in nvim, and `stow_files` returns 42.
+- **Real drift found on this host:** `gtk4-layer-shell` (`packages-desktop.txt:100`) and
+  `com.obsproject.Studio.Plugin.OBSVkCapture` (`flatpak-desktop.txt:7`) are declared but not installed.
+- **Timing:** record 0.11 s, diff 0.13 s on this host.
+- **Not covered:**
+  - AppImages aren't checked by `--diff`.
+  - Runs through `bootstrap.fish` directly don't write generations; only the wizard does.
+- **Gate:** `GATE_EXIT=0`, fish 51, Python `Ran 477 … OK (skipped=1)` (+12).
 
 ## Wave 4b: `./bootstrap.sh --sync` (A5–A8)
 
@@ -424,6 +551,35 @@ Tests (RED first; all use a temp git repo with a bare "origin"):
 2. VM: `./bootstrap.sh --sync`. The preview lists exactly that change; after Start only that step re-runs.
 3. Repeat with an uncommitted edit in the VM checkout. It stops and the edit is kept.
 
+**Wave 4b handoff (done 2026-12-23):**
+- **New `scripts/bootstrap/sync.py`, `./bootstrap.sh --sync`:**
+  - `check`: stops with exit 3 and changes nothing when there's no upstream, tracked files have uncommitted changes,
+    or the branch diverged (prints ahead/behind counts and the `git log` commands). Untracked files don't block;
+    git still refuses a fast-forward that would overwrite one.
+  - Then `git fetch` and `git merge --ff-only @{u}`.
+  - `plan`: keeps the saved choices, adds only *new default* items (baseline = the newest generation's new
+    `catalog` field, otherwise the catalog before the pull), drops IDs that left the lists, and lists dropped
+    packages/flatpaks still installed. Steps to re-run use the Runner's own rule: not done, fingerprint changed,
+    or a dependency re-runs (`changed_steps`).
+  - Menu: Start / Start, then remove the N dropped packages (then "Yes, really remove them") / Save and exit.
+    Removal runs only after a fully successful run, through `bootstrap.fish --only prune --remove FILE`
+    (new `--remove` in `cli.fish`; `phase_prune` uses that list instead of `remove-desktop.txt`, with the same
+    `pacman -Rp` preflight and flameshot guard). Desktop only: WSL has no prune step.
+  - Dropped flatpak apps are listed with `flatpak uninstall APP`, never removed.
+- **Refactor:** the run/failure/sign-in loop moved from `interactive_setup` into `setup_entry.run_saved`, so the
+  wizard and `--sync` share it (retry, undo, back, Ctrl+C, generations).
+- **End-to-end on this host** with a scratch copy of the working tree, a bare origin and a device clone, state in
+  `$TMPDIR`, choosing Save (nothing installed):
+  - no upstream change: "Up to date at 03253cd: nothing to run." (0.49 s);
+  - adding one flatpak upstream: re-runs flatpak, obs (depends on it) and verify; VLC listed as new (0.52 s);
+  - dropping an installed package from `packages-desktop.txt` re-runs 13 steps, because that list is an input of
+    packages/desktop/git/services/appsdrive/verify and the rest depend on packages. That's what `--resume` would
+    do today; trimming those inputs belongs in Wave 5;
+  - dirty README: exit 3, edit kept; local commit plus upstream commit: diverged message, exit 3.
+- **Flaky test seen once:** `test_setup_ui.TerminalTests.test_real_sigint_restores_terminal_without_start` timed
+  out on a slow gate run (24 s); 5/5 alone and the next full gate passed. Not caused by this wave.
+- **Gate:** `GATE_EXIT=0`, fish 51 (prune test extended), Python `Ran 493 … OK (skipped=1)` (+16).
+
 ## Wave 5: Re-organise and remove duplication
 
 **Objective:** close P3/P4 now that the registry exists.
@@ -439,6 +595,53 @@ Tests (RED first; all use a temp git repo with a bare "origin"):
 - Gate: every existing verify test still passes. Add a contract test that every registry step has a verifier.
 - Decide here, with the numbers, whether `STOW_PACKAGES` moves into the registry. It's the last per-profile
   list in fish.
+
+**Wave 5 handoff (done 2026-12-23):**
+- **Safety net first:** `tests/python/verifier_golden.py` records, for all 38 desktop+WSL tasks on fake paths, every
+  probe each verifier makes (probes answering 0 and answering 1), plus each task's inputs, selection and
+  dependencies, into `tests/fixtures/verifier-golden.json`. `test_registry` compares against it. The refactor
+  below kept it byte-identical until the deliberate input trim.
+- **Verifiers:**
+  - 9 steps now declare their check in `modules.toml`: `verify` (commands that must all exit 0) or
+    `verify_each` (one command per selected row): packages, aur, npm, sfplugins, rust, herdr, vmguest, git, hermes.
+    `{home}`/`{repo}`/`{row}` only fill their own argument, never a script (test).
+  - 17 steps keep a named Python function in `setup_tasks.LOGIC` (login and loginactivate share one): prune, stow,
+    mise, flatpak, appimage, omp (an "or"), shell, wslconf, login, loginactivate, projects, repos, services,
+    appsdrive, desktop, obs, vivaldi, verify.
+  - Contract test: every registry step has exactly one verifier.
+  - Numbers: `if phase ==` 30 → 6. The remaining 6 are in `build_tasks` (skip rules, auth, special inputs), not
+    verifiers; the verifier chain has none. `setup_tasks.py` 410 → 468 lines (each verifier is now its own
+    function); `modules.toml` 315 lines.
+- **Inputs:** the per-step extra input files moved into `modules.toml` (`inputs`); a new `reads` key says which
+  other parts of the selection a step looks at. Trimmed after reading each fish phase: desktop reads only
+  `config` items; git, services and appsdrive read none (no `selected_item` in their phases). Probes unchanged.
+- **Dependents (user decision, 2026-12-23: "Re-check dependents: keep them done if their check still passes,
+  re-run only if it fails"):**
+  - `Runner.run` no longer marks every dependent of a changed step pending. A step runs again when its own inputs
+    changed or it isn't done; every done step's `verify()` already runs on every run, so a dependent broken by its
+    prerequisite still gets caught and re-run, including after a crash.
+  - Tests rewritten for the new rule: `test_drift_rechecks_dependents_and_reruns_only_failing_ones`,
+    `test_dependent_is_rechecked_after_an_interrupt_and_runs_if_broken`.
+  - `sync.changed_steps` returns `(run, recheck)`; the preview lists both.
+  - **Found while measuring:** steps marked `rerun = true` (appsdrive, herdr, services, desktop, git, hermes) run on
+    every run; the Wave 4b preview left them out. They're now listed whenever anything runs.
+- **Effect, measured on a scratch copy** (default desktop selection, everything done; run = own changes + rerun steps):
+
+  | Change | Wave 4b | Now: run | Re-checked only |
+  |---|---|---|---|
+  | drop a package | 13 (+ rerun steps not shown) | 8 (packages, rust, verify + 5 rerun) | 5 |
+  | add a flatpak | 3 (+ rerun) | 7 (flatpak, verify + 5 rerun) | 1 |
+  | edit mimeapps | — | 5 (the 5 rerun steps, desktop included) | 1 |
+  | edit an nvim config file | 12 (+ rerun) | 7 (stow, verify + 5 rerun) | 8 |
+
+- **Flaky test seen again:** `test_real_sigint_restores_terminal_without_start` failed in one 25 s gate run.
+  12 parallel runs alone all pass; the next full gate passed. Still unexplained; not touched by this wave.
+- **Left as is:**
+  - `verify.fish`: already only cross-step checks (commands on PATH, every stow package fully linked, herdr
+    config, WSL keychain, cursor).
+  - `STOW_PACKAGES` stays in `profiles.fish`. The only gain would be skipping the fish call in `catalog()`
+    (0.134 s per call); it's one place already with four fish consumers.
+- **Gate:** `GATE_EXIT=0`, fish 51, Python `Ran 497 … OK (skipped=1)` (+4).
 
 ## Wave 6: VM acceptance (fresh-install snapshot)
 

@@ -1,0 +1,109 @@
+"""Each step announces itself and keeps a private log while its output stays on screen."""
+import io
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts/bootstrap'))
+sys.dont_write_bytecode = True
+
+import setup_logs  # noqa: E402
+from setup_state import Task  # noqa: E402
+
+
+def task(ident):
+    return Task(ident, ('true',), lambda: True)
+
+
+class StepLogs(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / 'logs'
+        self.screen = io.BytesIO()
+        self.out = io.StringIO()
+        self.log = setup_logs.StepLog(self.root, out=self.out, screen=self.screen.write)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_output_reaches_the_screen_and_a_private_log(self):
+        self.log.step(task('flatpak'), 3, 27)
+        code = self.log(('sh', '-c', 'printf "\\033[31mred\\033[0m\\n"; seq 1 30; exit 3'))
+        self.assertEqual(code, 3)
+        self.assertIn(b'30', self.screen.getvalue())
+        path = self.root / 'flatpak.log'
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.root.stat().st_mode), 0o700)
+        self.assertEqual(self.log.tail('flatpak', 10), [str(n) for n in range(21, 31)])
+        self.assertIn('red', self.log.tail('flatpak', 40))
+
+    def test_header_shows_registry_title_why_and_log_path(self):
+        self.log.step(task('flatpak'), 3, 27)
+        text = self.out.getvalue()
+        self.assertIn('Step 3/27: Flatpak apps', text)
+        self.assertIn('Installs the Flatpak apps', text)
+        self.assertIn(str(self.root / 'flatpak.log'), text)
+
+    def test_only_the_last_three_runs_are_kept(self):
+        for run in range(5):
+            self.log.step(task('stow'), 1, 1)
+            self.log(('sh', '-c', f'echo run{run}'))
+        names = sorted(p.name for p in self.root.iterdir())
+        self.assertEqual(names, ['stow.1.log', 'stow.2.log', 'stow.log'])
+        self.assertEqual(self.log.tail('stow'), ['run4'])
+        self.assertEqual((self.root / 'stow.2.log').read_text().split(), ['run2'])
+        for path in self.root.iterdir():
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_ctrl_c_in_the_step_reports_an_interrupt(self):
+        self.log.step(task('npm'), 1, 1)
+        self.assertEqual(self.log(('sh', '-c', 'kill -INT $$')), 130)
+
+    def test_missing_program_is_a_failure_not_a_crash(self):
+        self.log.step(task('npm'), 1, 1)
+        self.assertEqual(self.log(('/nonexistent/program',)), 127)
+
+    def test_progress_bars_keep_only_their_final_state(self):
+        self.log.step(task('aur'), 1, 1)
+        self.log(('sh', '-c', 'printf "10%%\\r50%%\\r100%% done\\n"'))
+        self.assertEqual(self.log.tail('aur'), ['100% done'])
+
+    def test_unknown_step_has_no_lines(self):
+        self.assertEqual(self.log.tail('never-ran'), [])
+
+
+class RunnerAnnouncesSteps(unittest.TestCase):
+    def test_runner_tells_the_backend_which_step_runs(self):
+        from setup_state import Journal, Runner, new_state
+        seen = []
+
+        class Backend:
+            def step(self, current, index, total):
+                seen.append((current.id, index, total))
+
+            def __call__(self, argv):
+                return 0
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = Journal(Path(tmp) / 'state')
+            data = new_state(str(ROOT), 'desktop', ['config:shell/fish'])
+            tasks = [Task('a', ('true',), lambda: True), Task('b', ('true',), lambda: True, depends=('a',))]
+            with journal.locked():
+                self.assertEqual(Runner(journal, data, backend=Backend()).run(tasks), 0)
+        self.assertEqual(seen, [('a', 1, 2), ('b', 2, 2)])
+
+
+class NoSecretsInLogs(unittest.TestCase):
+    def test_phases_never_print_tokens_or_passwords(self):
+        pattern = re.compile(r'\b(echo|printf|log_\w+)\b[^\n]*\$\w*(TOKEN|SECRET|PASSWORD|PASS)\w*', re.I)
+        for path in (ROOT / 'scripts/bootstrap/phases').glob('*.fish'):
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                self.assertIsNone(pattern.search(line), f'{path.name}:{number}: {line.strip()}')
+
+
+if __name__ == '__main__':
+    unittest.main()

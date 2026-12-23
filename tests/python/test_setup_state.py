@@ -84,10 +84,11 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(len(calls), 3)
             self.assertEqual(resumed.data['tasks']['second']['attempts'], 2)
 
-    def test_drift_invalidates_dependents_not_unrelated_siblings(self):
+    def test_drift_rechecks_dependents_and_reruns_only_failing_ones(self):
         (self.repo / 'a').write_text('old')
+        b_ok = [True]
         tasks = [state.Task('a', ('fake', 'a'), lambda: True, inputs=('a',)),
-                 state.Task('b', ('fake', 'b'), lambda: True, depends=('a',)),
+                 state.Task('b', ('fake', 'b'), lambda: b_ok[0], depends=('a',)),
                  state.Task('c', ('fake', 'c'), lambda: True)]
         calls = []
         data = state.new_state(self.repo, 'desktop', [])
@@ -97,7 +98,18 @@ class JournalTests(unittest.TestCase):
             self.assertTrue(all(record['status'] == 'done' for record in data['tasks'].values()))
             (self.repo / 'a').write_text('dirty change')
             self.assertEqual(runner.run(tasks), 0)
-            self.assertEqual(calls, ['a', 'b', 'c', 'a', 'b'])
+            self.assertEqual(calls, ['a', 'b', 'c', 'a'])  # b still passes its check: kept done
+            (self.repo / 'a').write_text('another change')
+            b_ok[0] = False
+            def backend(argv):
+                calls.append(argv[-1])
+                if argv[-1] == 'b':
+                    b_ok[0] = True  # running b fixes it
+                return 0
+            runner.backend = backend
+            self.assertEqual(runner.run(tasks), 0)
+            self.assertEqual(calls, ['a', 'b', 'c', 'a', 'a', 'b'])  # b's check failed: re-run
+            self.assertTrue(all(record['status'] == 'done' for record in data['tasks'].values()))
 
     def test_interrupt_and_exception_are_sanitized_and_retried(self):
         data = state.new_state(self.repo, 'desktop', [])
@@ -215,12 +227,16 @@ class JournalTests(unittest.TestCase):
             with self.assertRaises(state.StateError):
                 self.journal.load(self.repo)
 
-    def test_drift_invalidation_survives_interrupt_before_dependent(self):
+    def test_dependent_is_rechecked_after_an_interrupt_and_runs_if_broken(self):
         (self.repo / 'a').write_text('old')
-        calls = []
+        calls, checked, b_ok = [], [], [True]
+
+        def check_b():
+            checked.append('b')
+            return b_ok[0]
         data = state.new_state(self.repo, 'desktop', [])
         tasks = [state.Task('a', ('fake', 'a'), lambda: True, inputs=('a',)),
-                 state.Task('b', ('fake', 'b'), lambda: True, depends=('a',))]
+                 state.Task('b', ('fake', 'b'), check_b, depends=('a',))]
         with self.journal.locked():
             runner = state.Runner(self.journal, data, backend=lambda argv: calls.append(argv[-1]) or 0)
             self.assertEqual(runner.run(tasks), 0)
@@ -235,10 +251,17 @@ class JournalTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     runner.run(tasks)
             calls.clear()
-            resumed = state.Runner(self.journal, self.journal.load(self.repo),
-                                   backend=lambda argv: calls.append(argv[-1]) or 0)
+            checked.clear()
+            b_ok[0] = False  # the new prerequisite broke b; its check must catch that on resume
+
+            def backend(argv):
+                calls.append(argv[-1])
+                b_ok[0] = True
+                return 0
+            resumed = state.Runner(self.journal, self.journal.load(self.repo), backend=backend)
             self.assertEqual(resumed.run(tasks), 0)
-            self.assertIn('b', calls)
+            self.assertIn('b', checked)
+            self.assertEqual(calls, ['b'])
 
     def test_real_fake_backend_failure_resume_and_exact_argv(self):
         fake = self.root / 'fake-fish.py'

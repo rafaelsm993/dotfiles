@@ -79,7 +79,7 @@ class Entry(unittest.TestCase):
                 def execute(*args):
                     calls.append('execute')
                     return 1 if len(calls) == 1 else 0
-                def failure(task):
+                def failure(task, **details):
                     answers.append(task)
                     return 'retry'
                 code = entry.interactive_setup(ROOT, 'desktop', wizard=lambda m: m.decision('start'),
@@ -87,6 +87,30 @@ class Entry(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(len(calls), 2)
                 self.assertEqual(len(answers), 1)
+
+    def test_failure_screen_gets_the_step_title_and_log_tail(self):
+        entry = importlib.import_module('setup_entry')
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {'XDG_STATE_HOME': directory}):
+                seen = []
+
+                def execute(repo, journal, data):
+                    data['tasks']['flatpak'] = dict(status='failed', attempts=1, error='backend-failed')
+                    logs = journal.root / 'logs'
+                    logs.mkdir(mode=0o700)
+                    (logs / 'flatpak.log').write_text('\n'.join(f'n{i}' for i in range(30)) + '\n')
+                    return 1
+
+                def failure(task, **details):
+                    seen.append((task, details))
+                    return 'save'
+                entry.interactive_setup(ROOT, 'desktop', wizard=lambda m: m.decision('start'),
+                                        executor=execute, failure=failure)
+        task, details = seen[0]
+        self.assertEqual(task, 'flatpak')
+        self.assertEqual(details['title'], 'Flatpak apps')
+        self.assertEqual(details['lines'][-1], 'n29')
+        self.assertTrue(details['log'].endswith('logs/flatpak.log'))
 
     def test_existing_screen_preset_is_the_initial_wizard_choice(self):
         entry = importlib.import_module('setup_entry')

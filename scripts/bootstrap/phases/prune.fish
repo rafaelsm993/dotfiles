@@ -1,8 +1,16 @@
 function phase_prune
     test $PROFILE = desktop; or return 0
-    log_info 'Phase: remove unused desktop apps'
+    set -l wanted
+    if set -q DOTFILES_REMOVE_LIST
+        # --sync: packages another device dropped, after two explicit choices.
+        log_info 'Phase: remove packages dropped on another device'
+        set wanted (read_list $DOTFILES_REMOVE_LIST)
+    else
+        log_info 'Phase: remove unused desktop apps'
+        set wanted (selected_read_list $REPO_ROOT/scripts/remove-desktop.txt)
+    end
     set -l remove
-    for package in (selected_read_list $REPO_ROOT/scripts/remove-desktop.txt)
+    for package in $wanted
         pkg_installed $package; and set -a remove $package
     end
     if test (count $remove) -eq 0

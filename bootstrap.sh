@@ -13,9 +13,17 @@ case "${1-}" in
     --status) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" status "$@" ;;
     --reset) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" reset "$@" ;;
     --resume) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" resume "$@" ;;
+    --sync) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" sync "$@" ;;
+    --diff) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" diff "$@" ;;
+    --generations) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" generations "$@" ;;
+    --undo) shift; exec /usr/bin/python3 -B "$DIR/scripts/bootstrap/setup.py" undo "$@" ;;
     --help|-h)
         printf '%s\n' 'Usage: ./bootstrap.sh [--interactive [--profile desktop|wsl]]' \
             '       ./bootstrap.sh --resume | --status | --reset --confirm-reset' \
+            '       ./bootstrap.sh --undo [STEP]   undo the last run of one step (no STEP: list them)' \
+            '       ./bootstrap.sh --sync          pull the latest dotfiles, preview, re-run only what changed' \
+            '       ./bootstrap.sh --generations   list the recorded successful runs' \
+            '       ./bootstrap.sh --diff          what changed on this machine since the newest one' \
             '       ./bootstrap.sh --non-interactive [bootstrap.fish options]' \
             '       ./bootstrap.sh --dry-run [bootstrap.fish options]' \
             'No arguments opens the step-by-step wizard. Resume is always manual.'

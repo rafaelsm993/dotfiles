@@ -15,32 +15,19 @@ import pwd
 import shutil
 import tomllib
 
+import registry
 from setup import catalog, backend_inputs, read_rows
 from setup_state import Auth, Task, StateError, sudo_auth, ssh_auth, quiet_probe
 
-# The existing backends contain conditional migrations/integrations and graceful
-# skips. Re-run these rather than pretending a partial probe is exhaustive.
-RERUN_PHASES = frozenset(('appsdrive', 'services', 'desktop', 'herdr', 'git', 'hermes'))
-MODULES = dict(packages='packages', aur='packages', appsdrive='storage',
-               flatpak='applications', appimage='applications', stow='dotfiles',
-               wslconf='dotfiles', mise='runtimes', npm='runtimes', rust='runtimes',
-               sfplugins='salesforce', omp='shell', herdr='shell', shell='shell',
-               git='shell', services='desktop', vmguest='desktop', desktop='desktop', obs='obs',
-               vivaldi='vivaldi', prune='prune', login='login', loginactivate='login',
-               projects='projects', repos='projects', hermes='hermes', verify='verify')
-OWNERS = dict(mise='config:shell/mise', omp='config:shell/fish',
-              herdr='config:terminal/herdr', rust='package:pacman:rustup',
-              login='config:desktop/screen-themes', obs='config:apps/obs',
-              vivaldi='config:apps/vivaldi', hermes='feature:hermes',
-              loginactivate='feature:loginactivate', vmguest='feature:vmguest', repos='feature:repos')
-DEPENDENCIES = dict(aur=('packages',), appsdrive=('packages',),
-                    flatpak=('packages','appsdrive'), appimage=('appsdrive',),
-                    mise=('stow',), npm=('mise',), sfplugins=('mise',),
-                    omp=('stow',), herdr=('stow','npm'), rust=('packages',),
-                    services=('packages',), vmguest=('packages',), desktop=('stow',), obs=('flatpak','stow'),
-                    vivaldi=('stow',), login=('stow',), loginactivate=('login',),
-                    projects=('git','mise'), repos=('packages','git'), hermes=('stow',),
-                    prune=('desktop','appimage','flatpak','vivaldi'))
+# Every step is declared once, in modules.toml (see registry.py).
+_REGISTRY = registry.load()
+# Backends with conditional migrations/integrations and graceful skips: re-run
+# these rather than pretending a partial probe is exhaustive (rerun = true).
+RERUN_PHASES = _REGISTRY.rerun()
+MODULES = _REGISTRY.backends()
+OWNERS = _REGISTRY.owners()
+DEPENDENCIES = _REGISTRY.dependencies()
+READS = dict(config='config:', packages='package:pacman:')
 
 
 def _safe(check):
@@ -151,137 +138,201 @@ def _projects(repo, home, rows, probe):
     return True
 
 
+class Context:
+    """What a verifier may look at. ok()/fish() are bounded, no-prompt probes."""
+
+    def __init__(self, phase, repo, home, root, data, rows, configs, command, probe):
+        self.phase, self.repo, self.home, self.root, self.data = phase, repo, home, root, data
+        self.rows, self.configs, self.command, self.probe = rows, configs, command, probe
+
+    def ok(self, *argv):
+        return self.probe(tuple(argv)) == 0
+
+    def fish(self, script, *args):
+        return self.ok('fish', '-c', script, '--', *args)
+
+
+# Verifiers that need logic, by step id. Steps whose check is just "these commands
+# exit 0" declare verify / verify_each in modules.toml instead.
+LOGIC = {}
+
+
+def logic(*steps):
+    def register(function):
+        for step in steps:
+            LOGIC[step] = function
+        return function
+    return register
+
+
+@logic('prune')
+def _prune(c):
+    # Missing pacman itself must not masquerade as all packages absent.
+    return c.ok('pacman','-V') and all(c.probe(('pacman','-Q','--',row)) == 1 for row in c.rows)
+
+
+@logic('stow')
+def _stow(c):
+    return _links(c.repo,c.home,c.configs)
+
+
+@logic('mise')
+def _mise(c):
+    tools = tomllib.loads((c.repo/'config/shell/mise/.config/mise/config.toml').read_text())['tools']
+    return bool(tools) and all(c.ok('mise','where',tool) for tool in tools)
+
+
+@logic('flatpak')
+def _flatpak(c):
+    _, apps = _drive(c.repo,c.probe)
+    target = '--installation=apps-drive' if apps and c.ok('flatpak','--installation=apps-drive','remotes') else '--user'
+    return all(c.ok('flatpak','info',target,row) for row in c.rows)
+
+
+@logic('appimage')
+def _appimage(c):
+    _, apps = _drive(c.repo,c.probe)
+    folder = apps/'AppImages' if apps else c.home/'.local/share/applications'
+    for row in c.rows:
+        name, _, suffix, *_ = row.split('|')
+        candidates = [folder/(name+'.AppImage'), *folder.glob(name+'*'+suffix), *folder.glob(name.lower()+'*'+suffix)]
+        launcher = _ini(c.home/'.local/share/applications'/(name.lower()+'.desktop'))
+        executable = launcher.get('Desktop Entry','TryExec',fallback='')
+        if not any(p.is_file() and os.access(p,os.X_OK) and str(p) == executable for p in candidates):
+            return False
+        if '"'+executable+'"' not in launcher.get('Desktop Entry','Exec',fallback=''):
+            return False
+    return True
+
+
+@logic('omp')
+def _omp(c):
+    # Either the user-local install or one on PATH: an "or", so not a declared check.
+    return c.ok(str(c.home/'.local/bin/oh-my-posh'),'version') or c.ok('oh-my-posh','version')
+
+
+@logic('shell')
+def _shell(c):
+    fishpath = shutil.which('fish')
+    return bool(fishpath) and Path(pwd.getpwuid(os.getuid()).pw_shell).resolve() == Path(fishpath).resolve()
+
+
+@logic('wslconf')
+def _wslconf(c):
+    template = (c.repo/'scripts/wsl.conf.template').read_text().replace('__USER__',getpass.getuser())
+    return (c.root/'etc/wsl.conf').read_text() == template
+
+
+@logic('login', 'loginactivate')
+def _login_check(c):
+    ready = _login(c.repo,c.root,c.data['screen_theme'])
+    return ready and (c.phase != 'loginactivate' or
+                      ((c.root/'etc/systemd/system/display-manager.service').resolve().name == 'sddm.service' and
+                       c.ok('systemctl','is-enabled','--quiet','sddm.service')))
+
+
+@logic('projects')
+def _projects_check(c):
+    return _projects(c.repo,c.home,c.rows,c.probe)
+
+
+@logic('repos')
+def _repos(c):
+    # Decided (picked or skipped) and every picked repo is a git checkout.
+    import github_repos
+    state = Path(os.environ.get('XDG_STATE_HOME',str(c.home/'.local/state')))/'dotfiles/bootstrap'
+    return (github_repos.verified(state, lambda folder: c.ok('git','-C',folder,'rev-parse','--is-inside-work-tree'))
+            and github_repos.decided(state))
+
+
+@logic('services')
+def _services(c):
+    for rule in ('70-aula-f75-he.rules','70-rapoo-vt7.rules'):
+        if (c.repo/'scripts/udev'/rule).read_bytes() != (c.root/'etc/udev/rules.d'/rule).read_bytes():
+            return False
+    units = ['virtlogd.socket'] + ['virt'+driver+'d'+suffix+'.socket' for driver in ('qemu','network','nodedev','storage','interface','secret') for suffix in ('','-ro','-admin')]
+    return all(c.ok('systemctl','is-enabled','--quiet',unit) for unit in units) and all(getpass.getuser() in grp.getgrnam(g).gr_mem for g in ('libvirt','docker'))
+
+
+@logic('appsdrive')
+def _appsdrive(c):
+    mount, apps = _drive(c.repo,c.probe)
+    if not mount:
+        declared = read_rows(c.repo/'scripts/apps-drive.conf')
+        return not declared or c.probe(('findfs',declared[0].split('|')[0])) == 1
+    conf = _ini(c.root/'etc/flatpak/installations.d/apps-drive.conf')
+    return (conf.get('Installation "apps-drive"','Path',fallback='') == str(apps/'flatpak') and
+            all((p).is_dir() for p in (apps/'AppImages',apps/'flatpak',mount/'Projects',mount/'Backups')) and
+            c.ok('flatpak','--installation=apps-drive','remotes'))
+
+
+@logic('desktop')
+def _desktop(c):
+    chosen, home = set(c.data['selection']), c.home
+    if 'config:apps/swash' in chosen:
+        statehome = Path(os.environ.get('XDG_STATE_HOME',home/'.local/state'))
+        confhome = Path(os.environ.get('XDG_CONFIG_HOME',home/'.config'))
+        # The migration intentionally permits later local edits; version
+        # plus an extant preferences file proves the migration occurred.
+        if json.loads((statehome/'dotfiles/swash-migration.json').read_text()).get('version') != 2 or not (confhome/'swash/settings.ini').is_file():
+            return False
+    if 'config:desktop/gtk' in chosen:
+        for key,value in (('gtk-theme','adw-gtk3-dark'),('color-scheme','prefer-dark'),('cursor-theme','Bibata-Modern-Ice'),('cursor-size','24')):
+            if not c.fish('test (gsettings get org.gnome.desktop.interface $argv[1] | string trim -c "\\\'") = $argv[2]',key,value):
+                return False
+        if 'Inherits=Bibata-Modern-Ice' not in (home/'.icons/default/index.theme').read_text():
+            return False
+    for row in read_rows(c.repo/'scripts/mimeapps-desktop.txt'):
+        desktop, mimes = row.split('|',1)
+        if not all(c.fish('test (xdg-mime query default $argv[1]) = $argv[2]',mime,desktop) for mime in mimes.split()):
+            return False
+    return c.ok('xdg-user-dirs-update','--help')
+
+
+@logic('obs')
+def _obs(c):
+    # Do not read OBS websocket credentials. Minimal new read-only probe
+    # must live next to configure.py to avoid duplicating its policy.
+    config = os.environ.get('DOTFILES_OBS_CONFIG_ROOT',str(c.home/'.var/app/com.obsproject.Studio/config/obs-studio'))
+    if not (Path(config)/'user.ini').is_file():
+        # Never opened: OBS writes its config on first launch, and the phase
+        # only edits an existing one. Every resume re-probes this, so once
+        # OBS has been opened the phase runs and must pass the check.
+        return True
+    return c.ok('/usr/bin/python3','-B',str(c.repo/'apps/obs/configure.py'),'--check','--config-root',config)
+
+
+@logic('vivaldi')
+def _vivaldi(c):
+    return (c.ok('/usr/bin/python3','-B',str(c.repo/'apps/vivaldi/look.py'),'check','--profile',os.environ.get('DOTFILES_VIVALDI_PROFILE',str(c.home/'.config/vivaldi/Default'))) and
+            c.ok('systemctl','--user','is-enabled','--quiet','dotfiles-vivaldi-look.timer'))
+
+
+@logic('verify')
+def _verify(c):
+    # This is the existing authoritative read-only selected verifier,
+    # NOT re-running an installer and accepting its return code.
+    return c.probe(c.command) == 0
+
+
+def _declared(step, c):
+    """modules.toml verify (every command exits 0) and verify_each (once per selected row)."""
+    def fill(argv, row=None):
+        out = tuple(arg.replace('{home}', str(c.home)).replace('{repo}', str(c.repo)) for arg in argv)
+        return out if row is None else tuple(arg.replace('{row}', row) for arg in out)
+    return (all(c.probe(fill(argv)) == 0 for argv in step.verify) and
+            all(c.probe(fill(step.verify_each, row)) == 0 for row in (c.rows if step.verify_each else ())))
+
+
 def _verifier(phase, repo, home, root, data, rows, configs, command, probe):
-    def ok(*argv):
-        return probe(tuple(argv)) == 0
-
-    def fish(script, *args):
-        return ok('fish','-c',script,'--',*args)
-
-    def check():
-        if phase in ('packages','aur'):
-            return all(ok('pacman','-Q','--',row) for row in rows)
-        if phase == 'prune':
-            # Missing pacman itself must not masquerade as all packages absent.
-            return ok('pacman','-V') and all(probe(('pacman','-Q','--',row)) == 1 for row in rows)
-        if phase == 'stow':
-            return _links(repo,home,configs)
-        if phase == 'mise':
-            tools = tomllib.loads((repo/'config/shell/mise/.config/mise/config.toml').read_text())['tools']
-            return bool(tools) and all(ok('mise','where',tool) for tool in tools)
-        if phase == 'flatpak':
-            _, apps = _drive(repo,probe)
-            target = '--installation=apps-drive' if apps and ok('flatpak','--installation=apps-drive','remotes') else '--user'
-            return all(ok('flatpak','info',target,row) for row in rows)
-        if phase == 'appimage':
-            _, apps = _drive(repo,probe)
-            folder = apps/'AppImages' if apps else home/'.local/share/applications'
-            for row in rows:
-                name, _, suffix, *_ = row.split('|')
-                candidates = [folder/(name+'.AppImage'), *folder.glob(name+'*'+suffix), *folder.glob(name.lower()+'*'+suffix)]
-                launcher = _ini(home/'.local/share/applications'/(name.lower()+'.desktop'))
-                executable = launcher.get('Desktop Entry','TryExec',fallback='')
-                if not any(p.is_file() and os.access(p,os.X_OK) and str(p) == executable for p in candidates):
-                    return False
-                if '"'+executable+'"' not in launcher.get('Desktop Entry','Exec',fallback=''):
-                    return False
-            return True
-        if phase == 'npm':
-            return all(ok('mise','exec','--','npm','ls','-g','--depth=0',row) for row in rows)
-        if phase == 'sfplugins':
-            return all(fish('contains -- $argv[1] (mise exec -- sf plugins --json | jq -r ".[].name")',row) for row in rows)
-        if phase == 'rust':
-            return ok('rustup','run','stable','rustc','--version') and ok('rustup','run','stable','cargo','--version')
-        if phase == 'omp':
-            return ok(str(home/'.local/bin/oh-my-posh'),'version') or ok('oh-my-posh','version')
-        if phase == 'herdr':
-            return ok('herdr','--version') and ok('herdr','config','check')
-        if phase == 'shell':
-            fishpath = shutil.which('fish')
-            return bool(fishpath) and Path(pwd.getpwuid(os.getuid()).pw_shell).resolve() == Path(fishpath).resolve()
-        if phase == 'wslconf':
-            template = (repo/'scripts/wsl.conf.template').read_text().replace('__USER__',getpass.getuser())
-            return (root/'etc/wsl.conf').read_text() == template
-        if phase in ('login','loginactivate'):
-            ready = _login(repo,root,data['screen_theme'])
-            return ready and (phase != 'loginactivate' or
-                             ((root/'etc/systemd/system/display-manager.service').resolve().name == 'sddm.service' and
-                              ok('systemctl','is-enabled','--quiet','sddm.service')))
-        if phase == 'projects':
-            return _projects(repo,home,rows,probe)
-        if phase == 'repos':
-            # Decided (picked or skipped) and every picked repo is a git checkout.
-            import github_repos
-            state = Path(os.environ.get('XDG_STATE_HOME',str(home/'.local/state')))/'dotfiles/bootstrap'
-            return github_repos.verified(state, lambda folder: ok('git','-C',folder,'rev-parse','--is-inside-work-tree')) \
-                and github_repos.decided(state)
-        if phase == 'git':
-            return (fish('test (git config --global init.defaultBranch) = main; and test (git config --global core.autocrlf) = input; and test (git config --global url.git@github.com:.pushInsteadOf) = https://github.com/') and
-                    ok('ssh-keygen','-F','github.com','-f',str(home/'.ssh/known_hosts')))
-        if phase == 'services':
-            for rule in ('70-aula-f75-he.rules','70-rapoo-vt7.rules'):
-                if (repo/'scripts/udev'/rule).read_bytes() != (root/'etc/udev/rules.d'/rule).read_bytes():
-                    return False
-            units = ['virtlogd.socket'] + ['virt'+driver+'d'+suffix+'.socket' for driver in ('qemu','network','nodedev','storage','interface','secret') for suffix in ('','-ro','-admin')]
-            return all(ok('systemctl','is-enabled','--quiet',unit) for unit in units) and all(getpass.getuser() in grp.getgrnam(g).gr_mem for g in ('libvirt','docker'))
-        if phase == 'vmguest':
-            # The firewall rule needs root to read; the reachable sshd is the essential postcondition.
-            return (all(ok('pacman','-Q',name) for name in ('openssh','qemu-guest-agent','spice-vdagent')) and
-                    ok('systemctl','is-enabled','--quiet','sshd') and ok('systemctl','is-active','--quiet','sshd'))
-        if phase == 'appsdrive':
-            mount, apps = _drive(repo,probe)
-            if not mount:
-                declared = read_rows(repo/'scripts/apps-drive.conf')
-                return not declared or probe(('findfs',declared[0].split('|')[0])) == 1
-            conf = _ini(root/'etc/flatpak/installations.d/apps-drive.conf')
-            return (conf.get('Installation "apps-drive"','Path',fallback='') == str(apps/'flatpak') and
-                    all((p).is_dir() for p in (apps/'AppImages',apps/'flatpak',mount/'Projects',mount/'Backups')) and
-                    ok('flatpak','--installation=apps-drive','remotes'))
-        if phase == 'desktop':
-            chosen = set(data['selection'])
-            if 'config:apps/swash' in chosen:
-                statehome = Path(os.environ.get('XDG_STATE_HOME',home/'.local/state'))
-                confhome = Path(os.environ.get('XDG_CONFIG_HOME',home/'.config'))
-                # The migration intentionally permits later local edits; version
-                # plus an extant preferences file proves the migration occurred.
-                import json
-                if json.loads((statehome/'dotfiles/swash-migration.json').read_text()).get('version') != 2 or not (confhome/'swash/settings.ini').is_file():
-                    return False
-            if 'config:desktop/gtk' in chosen:
-                for key,value in (('gtk-theme','adw-gtk3-dark'),('color-scheme','prefer-dark'),('cursor-theme','Bibata-Modern-Ice'),('cursor-size','24')):
-                    if not fish('test (gsettings get org.gnome.desktop.interface $argv[1] | string trim -c "\\\'") = $argv[2]',key,value):
-                        return False
-                if 'Inherits=Bibata-Modern-Ice' not in (home/'.icons/default/index.theme').read_text():
-                    return False
-            for row in read_rows(repo/'scripts/mimeapps-desktop.txt'):
-                desktop, mimes = row.split('|',1)
-                if not all(fish('test (xdg-mime query default $argv[1]) = $argv[2]',mime,desktop) for mime in mimes.split()):
-                    return False
-            return ok('xdg-user-dirs-update','--help')
-        if phase == 'obs':
-            # Do not read OBS websocket credentials. Minimal new read-only probe
-            # must live next to configure.py to avoid duplicating its policy.
-            config = os.environ.get('DOTFILES_OBS_CONFIG_ROOT',str(home/'.var/app/com.obsproject.Studio/config/obs-studio'))
-            if not (Path(config)/'user.ini').is_file():
-                # Never opened: OBS writes its config on first launch, and the phase
-                # only edits an existing one. Every resume re-probes this, so once
-                # OBS has been opened the phase runs and must pass the check.
-                return True
-            return ok('/usr/bin/python3','-B',str(repo/'apps/obs/configure.py'),'--check','--config-root',config)
-        if phase == 'vivaldi':
-            return (ok('/usr/bin/python3','-B',str(repo/'apps/vivaldi/look.py'),'check','--profile',os.environ.get('DOTFILES_VIVALDI_PROFILE',str(home/'.config/vivaldi/Default'))) and
-                    ok('systemctl','--user','is-enabled','--quiet','dotfiles-vivaldi-look.timer'))
-        if phase == 'hermes':
-            # Run under the same explicit base home as the backend; never inspect
-            # account stores, imports, or profile secrets in the task builder.
-            return ok('env','HERMES_HOME='+str(home/'.hermes'),'hermes','--version') and fish('test (env HERMES_HOME=$argv[1] hermes config get display.interface) = cli',str(home/'.hermes'))
-        if phase == 'verify':
-            # This is the existing authoritative read-only selected verifier,
-            # NOT re-running an installer and accepting its return code.
-            return probe(command) == 0
+    step = _REGISTRY.steps.get(phase)
+    c = Context(phase, repo, home, root, data, rows, configs, command, probe)
+    if phase in LOGIC:
+        actual = _safe(lambda: LOGIC[phase](c))
+    elif step is not None and (step.verify or step.verify_each):
+        actual = _safe(lambda: _declared(step, c))
+    else:
         raise StateError('unmapped bootstrap phase: '+phase)
-
-    actual = _safe(check)
     if phase not in RERUN_PHASES:
         return actual
     def conservative():
@@ -320,13 +371,16 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
                    '--selection',str(selection_file),'--only',phase,'--screen-theme',data['screen_theme'])
         rows = tuple(x['source_row'] for x in own if x['source_row'])
         configs = tuple(x['source_row'] for x in items if x['id'].startswith('config:'))
+        step = _REGISTRY.steps[phase]
         relevant = own[:]
         if owner:
             relevant += [x for x in items if x['id'] == owner]
-        if phase in ('desktop','verify','git','services','appsdrive'):
-            relevant += [x for x in items if x['id'].startswith(('config:','package:pacman:'))]
-        if phase == 'verify':
+        # reads: other parts of the selection this step consults (selected_item in its fish phase).
+        if 'all' in step.reads:
             relevant = items
+        elif step.reads:
+            prefixes = tuple(READS[kind] for kind in step.reads)
+            relevant += [x for x in items if x['id'].startswith(prefixes)]
         inputs = {'bootstrap.fish','scripts/lib.fish', 'scripts/bootstrap/cli.fish',
                   'scripts/bootstrap/run.fish','scripts/bootstrap/profiles.fish',
                   'scripts/bootstrap/selection.fish','scripts/bootstrap/setup_tasks.py',
@@ -337,17 +391,7 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
                 inputs.update(str(p.relative_to(repo)) for p,_ in _payload(repo,configs))
             except FileNotFoundError:
                 pass  # Verifier fails closed; absent payload isn't a done task.
-        extra = dict(mise=('config/shell/mise/.config/mise/config.toml',),
-                     wslconf=('scripts/wsl.conf.template',),
-                     appsdrive=('scripts/apps-drive.conf',), appimage=('scripts/apps-drive.conf',),
-                     flatpak=('scripts/apps-drive.conf',), projects=('scripts/apps-drive.conf',),
-                     repos=('scripts/bootstrap/github_repos.py','scripts/projects.txt','scripts/apps-drive.conf'),
-                     desktop=('apps/swash/configure.py','scripts/mimeapps-desktop.txt'),
-                     services=('scripts/udev/70-aula-f75-he.rules','scripts/udev/70-rapoo-vt7.rules'),
-                     login=('scripts/login-theme-select','scripts/bootstrap/defaults.json','apps/screen-themes/build.py'),
-                     loginactivate=('scripts/login-theme-select','scripts/bootstrap/defaults.json','apps/screen-themes/build.py'),
-                     obs=('apps/obs/configure.py',), vivaldi=('apps/vivaldi/look.py',))
-        inputs.update(extra.get(phase,()))
+        inputs.update(step.inputs)
         if phase == 'vivaldi':
             inputs.update(str(p.relative_to(repo)) for p in (repo/'apps/vivaldi/look-and-feel').rglob('*') if p.is_file())
         if phase in ('login','loginactivate'):

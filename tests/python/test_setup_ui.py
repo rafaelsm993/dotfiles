@@ -181,6 +181,62 @@ class ModelTests(unittest.TestCase):
         with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen(['q']), *args)):
             self.assertEqual(ui.checkpoint_action('Mount FILES, then manually resume'), 'save')
 
+    def test_failure_screen_shows_the_last_log_lines_above_the_menu(self):
+        drawn = []
+
+        class Screen:
+            def keypad(self, value):
+                pass
+            def getmaxyx(self):
+                return (30, 80)
+            def erase(self):
+                drawn.clear()
+            def addnstr(self, y, x, text, *args):
+                drawn.append((y, text))
+            def refresh(self):
+                pass
+            def get_wch(self):
+                return 'q'
+        lines = [f'line {n}' for n in range(21, 31)]
+        with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen(), *args)):
+            self.assertEqual(ui.failure_action('flatpak', title='Flatpak apps', lines=lines,
+                                               log='/s/logs/flatpak.log'), 'save')
+        rows = dict(drawn)
+        text = [rows[y] for y in sorted(rows)]
+        self.assertIn('Step failed: Flatpak apps (flatpak)', text[0])
+        self.assertTrue(any('/s/logs/flatpak.log' in t for t in text))
+        retry = next(i for i, t in enumerate(text) if t.startswith('Retry'))
+        self.assertEqual([t.strip() for t in text if t.strip().startswith('line ')], lines)
+        self.assertLess(max(i for i, t in enumerate(text) if t.strip().startswith('line ')), retry)
+        self.assertTrue(any('./bootstrap.sh --resume' in t for t in text[retry:]))
+        self.assertFalse(any(t.startswith('Undo') for t in text))
+        with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen(), *args)):
+            ui.failure_action('flatpak', title='Flatpak apps', lines=lines, undo=True)
+        text = [t for _, t in sorted(dict(drawn).items())]
+        self.assertTrue(any(t.startswith('Undo this step') and './bootstrap.sh --undo flatpak' in t for t in text))
+
+    def test_failure_screen_fits_a_small_terminal_keeping_the_menu(self):
+        drawn = []
+
+        class Screen:
+            def keypad(self, value):
+                pass
+            def getmaxyx(self):
+                return (12, 60)
+            def erase(self):
+                drawn.clear()
+            def addnstr(self, y, x, text, *args):
+                self.check = (y, text)
+                drawn.append(text)
+            def refresh(self):
+                pass
+            def get_wch(self):
+                return 'q'
+        with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen(), *args)):
+            ui.failure_action('aur', title='AUR packages', lines=[f'l{n}' for n in range(40)])
+        self.assertTrue(any(t.startswith('Save and exit') for t in drawn))
+        self.assertIn('l39', [t.strip() for t in drawn])
+
 
 class TerminalTests(unittest.TestCase):
     def launch(self):

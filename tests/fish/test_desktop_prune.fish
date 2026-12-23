@@ -61,4 +61,13 @@ function have
 end
 phase_prune >/dev/null 2>&1
 check 'Flameshot retained until replacement exists' (test $status -ne 0; and test (count $calls) -eq 0; and contains flameshot $installed; and echo yes)
+set -g calls
+set -g installed htop flameshot-not micro
+set -g list (mktemp)
+printf '%s\n' htop gone >$list
+set -g DOTFILES_REMOVE_LIST $list
+phase_prune; or exit 1
+check '--remove list replaces remove-desktop.txt, only installed names' (test "$calls" = 'pacman -R --noconfirm htop'; and echo yes)
+set -e DOTFILES_REMOVE_LIST
+rm -f $list
 echo DOTFILES_DESKTOP_PRUNE_OK

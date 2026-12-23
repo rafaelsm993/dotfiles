@@ -1,0 +1,316 @@
+# Every bootstrap step, in run order: the single source of truth for the fish
+# phase order (profiles.fish), opt-ins, and the wizard/task tables (setup_tasks.py).
+#
+#   id        phase name; the backend fish file defines `function phase_<id>`
+#   title     short name shown to the user
+#   why       one sentence: what it does / why it's needed
+#   backend   file in scripts/bootstrap/phases/ (without .fish)
+#   profiles  which profiles run it (desktop, wsl)
+#   owner     wizard choice that enables it (omit = always part of the profile)
+#   opt_in    runs only with --with/--only or when chosen in the wizard
+#   rerun     always re-run: conditional migrations a probe can't fully check
+#   depends   steps that must have finished first (must come earlier here)
+#   system    changes / (uses sudo): wrapped in a snapper pre/post pair for undo
+#   home      paths in ~ the step changes, for undo; a trailing / watches the whole
+#             folder ("@stow" = the stowed links)
+#   undo_note what undo does NOT revert, shown on the undo screen
+#   verify    commands that must all exit 0 for the step to count as done;
+#             {home}/{repo} expand, each in its own argument (never inside a script)
+#   verify_each  one command per selected row of the step's list ({row})
+#             Steps whose check needs logic have a function in setup_tasks.LOGIC.
+#   inputs    repo files the step reads besides its own list: a change re-runs it
+#   reads     other parts of the selection it looks at: "config" (selected_item
+#             config:...), "packages", or "all"; changes there re-run it too
+#
+# Order notes: stow before mise (its config arrives via stow); mise before npm
+# (node provides npm) and sfplugins (sf is a mise tool); npm before herdr (its
+# agent skill installs via npx); packages before aur/flatpak/rust/services (yay,
+# flatpak, rustup, libvirt); appsdrive before flatpak/appimage (they install onto the drive).
+
+[[step]]
+id = "packages"
+title = "System packages"
+why = "Installs the base tools everything else uses (fish, git, stow, neovim, Hyprland...) with pacman."
+backend = "packages"
+profiles = ["desktop", "wsl"]
+system = true
+verify_each = ["pacman", "-Q", "--", "{row}"]
+
+[[step]]
+id = "aur"
+title = "AUR packages"
+why = "Installs the apps that only exist in the AUR (Arch User Repository) with yay."
+backend = "packages"
+profiles = ["desktop"]
+depends = ["packages"]
+system = true
+verify_each = ["pacman", "-Q", "--", "{row}"]
+
+[[step]]
+id = "appsdrive"
+title = "Apps drive"
+why = "Mounts the FILES drive at boot and prepares its Apps, Projects and Backups folders."
+backend = "storage"
+profiles = ["desktop"]
+rerun = true
+depends = ["packages"]
+system = true
+inputs = ["scripts/apps-drive.conf"]
+
+[[step]]
+id = "flatpak"
+title = "Flatpak apps"
+why = "Installs the Flatpak apps (Discord, OBS, Obsidian...), on the FILES drive when it's there."
+backend = "applications"
+profiles = ["desktop"]
+depends = ["packages", "appsdrive"]
+undo_note = "Apps live on the FILES drive; remove one with: flatpak uninstall <app>"
+inputs = ["scripts/apps-drive.conf"]
+
+[[step]]
+id = "appimage"
+title = "AppImages"
+why = "Downloads the AppImage apps (Bruno...) and adds them to the app launcher."
+backend = "applications"
+profiles = ["desktop"]
+depends = ["appsdrive"]
+inputs = ["scripts/apps-drive.conf"]
+
+[[step]]
+id = "wslconf"
+title = "WSL settings"
+why = "Writes /etc/wsl.conf so WSL starts systemd and uses your user by default."
+backend = "dotfiles"
+profiles = ["wsl"]
+system = true
+inputs = ["scripts/wsl.conf.template"]
+
+[[step]]
+id = "stow"
+title = "Dotfiles links"
+why = "Links the config files from this repo into your home folder with GNU Stow."
+backend = "dotfiles"
+profiles = ["desktop", "wsl"]
+home = ["@stow"]
+
+[[step]]
+id = "mise"
+title = "Language runtimes"
+why = "Installs node, java and the other tool versions pinned in the mise config."
+backend = "runtimes"
+profiles = ["desktop", "wsl"]
+owner = "config:shell/mise"
+depends = ["stow"]
+inputs = ["config/shell/mise/.config/mise/config.toml"]
+
+[[step]]
+id = "npm"
+title = "Global npm tools"
+why = "Installs the npm command-line tools (prettier...) into mise's node."
+backend = "runtimes"
+profiles = ["desktop", "wsl"]
+depends = ["mise"]
+verify_each = ["mise", "exec", "--", "npm", "ls", "-g", "--depth=0", "{row}"]
+
+[[step]]
+id = "sfplugins"
+title = "Salesforce CLI plugins"
+why = "Installs the sf CLI plugins used for Salesforce work."
+backend = "salesforce"
+profiles = ["desktop", "wsl"]
+depends = ["mise"]
+verify_each = ["fish", "-c", 'contains -- $argv[1] (mise exec -- sf plugins --json | jq -r ".[].name")', "--", "{row}"]
+
+[[step]]
+id = "omp"
+title = "Prompt (oh-my-posh)"
+why = "Installs oh-my-posh, the shell prompt theme used by fish."
+backend = "shell"
+profiles = ["desktop", "wsl"]
+owner = "config:shell/fish"
+depends = ["stow"]
+
+[[step]]
+id = "herdr"
+title = "herdr"
+why = "Installs herdr, the terminal multiplexer for coding agents, and its plugins."
+backend = "shell"
+profiles = ["desktop", "wsl"]
+owner = "config:terminal/herdr"
+rerun = true
+depends = ["stow", "npm"]
+verify = [["herdr", "--version"], ["herdr", "config", "check"]]
+
+[[step]]
+id = "rust"
+title = "Rust toolchain"
+why = "Sets up the stable Rust toolchain with rustup."
+backend = "runtimes"
+profiles = ["desktop"]
+owner = "package:pacman:rustup"
+depends = ["packages"]
+verify = [["rustup", "run", "stable", "rustc", "--version"], ["rustup", "run", "stable", "cargo", "--version"]]
+
+[[step]]
+id = "services"
+title = "System services and groups"
+why = "Enables services (Docker, libvirt...) and adds you to their groups."
+backend = "desktop"
+profiles = ["desktop"]
+rerun = true
+depends = ["packages"]
+system = true
+inputs = ["scripts/udev/70-aula-f75-he.rules", "scripts/udev/70-rapoo-vt7.rules"]
+
+[[step]]
+id = "vmguest"
+title = "Test-VM guest tools"
+why = "Inside a test VM only: SSH from the host and the QEMU/SPICE guest tools."
+backend = "desktop"
+profiles = ["desktop"]
+owner = "feature:vmguest"
+opt_in = true
+depends = ["packages"]
+system = true
+# The firewall rule needs root to read; the reachable sshd is the essential postcondition.
+verify = [
+    ["pacman", "-Q", "openssh"], ["pacman", "-Q", "qemu-guest-agent"], ["pacman", "-Q", "spice-vdagent"],
+    ["systemctl", "is-enabled", "--quiet", "sshd"], ["systemctl", "is-active", "--quiet", "sshd"],
+]
+
+[[step]]
+id = "desktop"
+title = "Desktop settings"
+why = "Applies desktop defaults: default apps, theme sync, keyboard and session settings."
+backend = "desktop"
+profiles = ["desktop"]
+rerun = true
+depends = ["stow"]
+home = ["~/.config/mimeapps.list", "~/.config/kdeglobals", "~/.icons/default/index.theme", "~/Pictures/Screenshots"]
+undo_note = "GTK settings set with gsettings are not undone."
+inputs = ["apps/swash/configure.py", "scripts/mimeapps-desktop.txt"]
+reads = ["config"]
+
+[[step]]
+id = "obs"
+title = "OBS instant replay"
+why = "Turns on OBS's replay buffer and hotkeys. Needs OBS opened once first."
+backend = "obs"
+profiles = ["desktop"]
+owner = "config:apps/obs"
+depends = ["flatpak", "stow"]
+system = true
+home = ["~/.var/app/com.obsproject.Studio/config/obs-studio/basic/", "~/.var/app/com.obsproject.Studio/config/obs-studio/plugin_config/obs-websocket/"]
+inputs = ["apps/obs/configure.py"]
+
+[[step]]
+id = "vivaldi"
+title = "Vivaldi look and feel"
+why = "Applies the Vivaldi browser's look and feel (theme, tabs, panels)."
+backend = "vivaldi"
+profiles = ["desktop"]
+owner = "config:apps/vivaldi"
+depends = ["stow"]
+home = ["~/.config/vivaldi/Default/Preferences", "~/.config/vivaldi/Default/VivaldiThumbnails/", "~/.config/vivaldi/Default/.dotfiles-look-and-feel", "~/.config/vivaldi/Default/Preferences.before-look-restore"]
+undo_note = "The look-export timer stays on: systemctl --user disable --now dotfiles-vivaldi-look.timer"
+inputs = ["apps/vivaldi/look.py"]
+
+[[step]]
+id = "prune"
+title = "Remove replaced apps"
+why = "Removes the apps this setup replaces (only the ones you confirmed)."
+backend = "prune"
+profiles = ["desktop"]
+depends = ["desktop", "appimage", "flatpak", "vivaldi"]
+system = true
+
+[[step]]
+id = "login"
+title = "Login screen assets"
+why = "Installs the themed login screen (SDDM) files; doesn't switch to them."
+backend = "login"
+profiles = ["desktop"]
+owner = "config:desktop/screen-themes"
+depends = ["stow"]
+system = true
+inputs = ["scripts/login-theme-select", "scripts/bootstrap/defaults.json", "apps/screen-themes/build.py"]
+
+[[step]]
+id = "loginactivate"
+title = "Use the themed login screen"
+why = "Switches SDDM to the themed login screen from the next boot; never restarts your session."
+backend = "login"
+profiles = ["desktop"]
+owner = "feature:loginactivate"
+opt_in = true
+depends = ["login"]
+system = true
+inputs = ["scripts/login-theme-select", "scripts/bootstrap/defaults.json", "apps/screen-themes/build.py"]
+
+[[step]]
+id = "shell"
+title = "Default shell"
+why = "Makes fish your login shell."
+backend = "shell"
+profiles = ["desktop", "wsl"]
+system = true
+
+[[step]]
+id = "git"
+title = "Git setup"
+why = "Sets up git (identity, signing) and restores your GitHub SSH key from the FILES drive when present."
+backend = "shell"
+profiles = ["desktop", "wsl"]
+rerun = true
+home = ["~/.gitconfig"]
+undo_note = "A GitHub SSH key restored into ~/.ssh is kept."
+verify = [
+    ["fish", "-c", 'test (git config --global init.defaultBranch) = main; and test (git config --global core.autocrlf) = input; and test (git config --global url.git@github.com:.pushInsteadOf) = https://github.com/', "--"],
+    ["ssh-keygen", "-F", "github.com", "-f", "{home}/.ssh/known_hosts"],
+]
+
+[[step]]
+id = "projects"
+title = "Public projects"
+why = "Clones the public repos listed in scripts/projects.txt; no GitHub account needed."
+backend = "projects"
+profiles = ["desktop"]
+opt_in = true
+depends = ["git", "mise"]
+inputs = ["scripts/apps-drive.conf"]
+
+[[step]]
+id = "repos"
+title = "Your GitHub repositories"
+why = "Sign in to GitHub, then pick which of your own repos (private ones too) to clone."
+backend = "projects"
+profiles = ["desktop", "wsl"]
+owner = "feature:repos"
+opt_in = true
+depends = ["packages", "git"]
+inputs = ["scripts/bootstrap/github_repos.py", "scripts/projects.txt", "scripts/apps-drive.conf"]
+
+[[step]]
+id = "hermes"
+title = "Hermes Agent"
+why = "Installs Hermes and restores the newest backup from the FILES drive; never overwrites existing data."
+backend = "hermes"
+profiles = ["desktop"]
+owner = "feature:hermes"
+opt_in = true
+rerun = true
+depends = ["stow"]
+# Same explicit base home as the backend; never inspects account stores or secrets.
+verify = [
+    ["env", "HERMES_HOME={home}/.hermes", "hermes", "--version"],
+    ["fish", "-c", "test (env HERMES_HOME=$argv[1] hermes config get display.interface) = cli", "--", "{home}/.hermes"],
+]
+
+[[step]]
+id = "verify"
+title = "Final check"
+why = "Checks that every chosen part is in place and lists anything left to do by hand."
+backend = "verify"
+profiles = ["desktop", "wsl"]
+
+reads = ["all"]

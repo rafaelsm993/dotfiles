@@ -247,7 +247,9 @@ def export_selection(repo, profile, path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('catalog', 'resolve', 'export', 'status', 'reset', 'wizard', 'resume'))
+    parser.add_argument('command', choices=('catalog', 'resolve', 'export', 'status', 'reset', 'wizard', 'resume', 'undo',
+                                            'diff', 'generations', 'sync'))
+    parser.add_argument('step', nargs='?', help='undo: the step to undo (omit to list)')
     parser.add_argument('--confirm-reset', action='store_true', help='explicitly delete progress only, never installed files')
     parser.add_argument('--profile', choices=('desktop', 'wsl'))
     parser.add_argument('--machine', choices=tuple(MACHINES))
@@ -267,6 +269,43 @@ def main(argv=None):
             os.environ['PATH'] = with_local_bin(os.environ.get('PATH', ''), Path.home())
             from setup_entry import interactive_setup
             return interactive_setup(ROOT, args.profile, resume=args.command == 'resume', machine=args.machine)
+        if args.command == 'sync':
+            os.environ['PATH'] = with_local_bin(os.environ.get('PATH', ''), Path.home())
+            import sync
+            return sync.run(ROOT)
+        if args.command in ('diff', 'generations'):
+            from generations import Generations
+            from setup_state import Journal
+            journal = Journal()
+            gens = Generations(journal.root, ROOT)
+            if args.command == 'generations':
+                lines = gens.listing()
+                print('\n'.join(lines) if lines else 'No generations yet.')
+                return 0
+            saved = journal.load(ROOT)
+            if saved is None:
+                print('No saved setup: run ./bootstrap.sh first.')
+                return 1
+            lines, drift = gens.diff(saved)
+            print('\n'.join(lines))
+            return 0
+        if args.command == 'undo':
+            import undo
+            from setup_state import Journal
+            journal = Journal()
+            with journal.locked():
+                saved = journal.load(ROOT)
+                store = undo.Store(journal.root / 'undo')
+                if args.step is None:
+                    steps = sorted(p.name for p in store.root.iterdir()) if store.root.is_dir() else []
+                    steps = [s for s in steps if store.available(s)]
+                    print('Steps you can undo: ' + (', '.join(steps) if steps else 'none'))
+                    print('Usage: ./bootstrap.sh --undo STEP')
+                    return 0
+                if saved is None:
+                    print('No saved setup.')
+                    return 1
+                return 0 if undo.undo_step(journal, saved, args.step) else 1
         if args.command in ('status', 'reset'):
             from setup_state import Journal
             journal = Journal()

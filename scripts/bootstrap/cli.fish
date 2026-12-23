@@ -58,6 +58,12 @@ function bootstrap_parse_args
                     log_error '--selection needs a JSON file'; return 2
                 end
                 set -g SELECTION_FILE $argv[$i]
+            case --remove
+                set i (math $i + 1)
+                if test $i -gt (count $argv)
+                    log_error '--remove needs a file of package names'; return 2
+                end
+                set -g DOTFILES_REMOVE_LIST $argv[$i]
             case --print-catalog-inputs
                 set -g PRINT_CATALOG_INPUTS 1
             case --help -h

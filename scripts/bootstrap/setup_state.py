@@ -1,8 +1,9 @@
 """Private resumable bootstrap journal and phase runner (stdlib only).
 
 The caller owns catalog/resolution. Hold Journal.locked() across load, run and
-save. Commands inherit the real terminal; neither credentials nor child output
-are collected. Resume is manual: ./bootstrap.sh --resume.
+save. Commands inherit the real terminal; credentials are never collected. The
+journal holds no child output: per-step logs live apart (setup_logs.py, 0600).
+Resume is manual: ./bootstrap.sh --resume.
 """
 from contextlib import contextmanager
 import fcntl
@@ -38,7 +39,7 @@ def validate_state(data):
             type(data['cleanup_confirmed']) is not bool or not isinstance(data['tasks'], dict)):
         raise StateError('invalid journal selection, theme or task map')
     errors = (None, 'backend-failed', 'verification-failed', 'interrupted',
-              'execution-error', 'authentication-required', 'input-changed')
+              'execution-error', 'authentication-required', 'input-changed', 'undone')
     for identifier, record in data['tasks'].items():
         if (not text(identifier) or not isinstance(record, dict) or
                 set(record) - {'status', 'attempts', 'fingerprint', 'error'} or
@@ -231,7 +232,8 @@ def session_identity():
 
 class Runner:
     def __init__(self, journal, data, *, backend=terminal_backend,
-                 identity=session_identity, probes=None):
+                 identity=session_identity, probes=None, guard=None):
+        self.guard = guard  # undo recorder: before(task)/after(task) around each step
         self.journal = journal
         self.data = data
         self.backend = backend
@@ -290,15 +292,14 @@ class Runner:
             return checkpoint_code
         if any(task.cleanup for task in tasks) and self.data.get('cleanup_confirmed') is not True:
             return 2
-        changed = set()
         fingerprints = {task.id: fingerprint(task, self.data['repo']) for task in tasks}
-        # Invalidate the full transitive closure before any child runs. A crash
-        # after fixing a prerequisite must not leave stale dependents marked done.
+        # A step whose own inputs changed runs again. Steps that depend on it keep
+        # their done mark but are re-checked below (verify() runs for every done
+        # step, on every run), and run again only if that check fails. So a crash
+        # after a prerequisite re-ran can't leave a broken dependent marked done.
         for task in tasks:
             record = self.data['tasks'].setdefault(task.id, dict(status='pending', attempts=0))
-            if (record.get('fingerprint') != fingerprints[task.id] or record['status'] != 'done' or
-                    set(task.depends) & changed):
-                changed.add(task.id)
+            if record.get('fingerprint') != fingerprints[task.id] or record['status'] != 'done':
                 record.update(status='pending', error='input-changed')
         self.journal.save(self.data)
         for index, task in enumerate(tasks):
@@ -306,15 +307,12 @@ class Runner:
             current = fingerprints[task.id]
             try:
                 reusable = (record.get('fingerprint') == current and
-                            record['status'] == 'done' and
-                            not set(task.depends) & changed and task.verify())
+                            record['status'] == 'done' and task.verify())
                 if reusable:
                     continue
-                changed.add(task.id)
-                for dependent in tasks[index + 1:]:
-                    if set(dependent.depends) & changed:
-                        changed.add(dependent.id)
-                        self.data['tasks'][dependent.id].update(status='pending', error='input-changed')
+                announce = getattr(self.backend, 'step', None)
+                if callable(announce):
+                    announce(task, index + 1, len(tasks))
                 if task.auth is not None:
                     self.data['checkpoint'] = dict(kind='auth', task=task.id)
                     record.update(status='blocked', error='authentication-required')
@@ -326,7 +324,13 @@ class Runner:
                 record.update(fingerprint=current, status='running', error=None)
                 record['attempts'] += 1
                 self.journal.save(self.data)
-                code = self.backend(task.command)
+                if self.guard is not None:
+                    self.guard.before(task)
+                try:
+                    code = self.backend(task.command)
+                finally:
+                    if self.guard is not None:
+                        self.guard.after(task)
                 if code in (-2, 130):
                     raise KeyboardInterrupt()
                 verified = code == 0 and task.verify()
