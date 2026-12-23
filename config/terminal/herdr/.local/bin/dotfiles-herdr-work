@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""New Herdr tab / workspace wizard (prefix+t, prefix+c, prefix+shift+n).
+
+A tab is either a plain folder (any directory, e.g. tramontina-cgapp) or, for a
+git repo, its own git worktree: a separate folder with its own branch, so
+switching branch in one tab never changes the files under another tab.
+Worktrees live next to the repo in <repo>-worktrees/<branch>, get the repo's
+untracked tooling from apps/herdr-worktree-setup/rules.toml, and the wizard can
+remove the ones no tab uses any more (the branch is always kept).
+
+  dotfiles-herdr-work tab         new tab in the active workspace
+  dotfiles-herdr-work workspace   new workspace (default name WORK) + first tab
+  dotfiles-herdr-work branch [--pane ID | --workspace ID]
+                                  report the ACTIVE tab's branch to the Spaces
+                                  sidebar ($branch/$sync tokens); no target = the
+                                  plugin event in HERDR_PLUGIN_EVENT_JSON, or all
+                                  workspaces (startup)
+"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import tomllib
+
+REPO = Path(__file__).resolve().parents[5]  # config/terminal/herdr/.local/bin/<this>
+SETUP = REPO / 'apps/herdr-worktree-setup/setup.py'
+PROJECTS_LIST = REPO / 'scripts/projects.txt'
+
+BLANK = '+ Blank terminal (here, like the + button)'
+NEW_BRANCH = '+ New branch…'
+OTHER_FOLDER = 'Other folder…'
+REMOVE_FOLDERS = 'Remove unused branch folders…'
+
+
+def git(cwd, *args, check=True):
+    result = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, text=True)
+    if check and result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f'git {" ".join(args)} failed')
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def toplevel(path):
+    out = git(path, 'rev-parse', '--show-toplevel', check=False) if Path(path).is_dir() else None
+    return Path(out) if out else None
+
+
+def worktrees(root):
+    """[(path, branch|None)] with the main checkout first."""
+    trees, path = [], None
+    for line in git(root, 'worktree', 'list', '--porcelain').splitlines() + ['']:
+        if line.startswith('worktree '):
+            path, branch = Path(line[9:]), None
+        elif line.startswith('branch refs/heads/'):
+            branch = line[18:]
+        elif not line and path:
+            trees.append((path, branch))
+            path = None
+    return trees
+
+
+def slug(branch):
+    return branch.replace('/', '-')
+
+
+def default_projects():
+    root = Path('/mnt/FILES/Projects') if Path('/mnt/FILES/Projects').is_dir() else Path.home() / 'Projects'
+    names = []
+    if PROJECTS_LIST.is_file():
+        names = [line.split('|')[0] for line in PROJECTS_LIST.read_text().splitlines() if line and not line.startswith('#')]
+    return [root / name for name in names if (root / name).is_dir()]
+
+
+SIDEBAR_SOURCE = 'dotfiles.branch'
+
+
+def branch_tokens(cwd):
+    """{'branch': name or short sha, 'sync': '↑a ↓b'} for a folder; {} outside git."""
+    if not Path(cwd).is_dir() or toplevel(cwd) is None:
+        return {}
+    branch = git(cwd, 'branch', '--show-current', check=False) or git(cwd, 'rev-parse', '--short', 'HEAD', check=False)
+    tokens = {'branch': branch} if branch else {}
+    counts = git(cwd, 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}', check=False)
+    if counts:
+        ahead, behind = (int(n) for n in counts.split())
+        sync = ' '.join(s for s in (f'↑{ahead}' if ahead else '', f'↓{behind}' if behind else '') if s)
+        if sync:
+            tokens['sync'] = sync
+    return tokens
+
+
+def active_cwd(herdr, workspace, active_tab):
+    panes = [p for p in herdr.panes(workspace) if p.get('tab_id') == active_tab]
+    panes.sort(key=lambda p: not p.get('focused'))
+    for p in panes:
+        cwd = p.get('foreground_cwd') or p.get('cwd')
+        if cwd:
+            return cwd
+    return None
+
+
+def sync_branch(herdr, workspace=None, pane=None):
+    """Report the active tab's branch for one workspace (or every workspace)."""
+    if pane and not workspace:
+        workspace = herdr.pane_workspace(pane)
+    for ws in herdr.workspaces():
+        if workspace and ws['workspace_id'] != workspace:
+            continue
+        cwd = active_cwd(herdr, ws['workspace_id'], ws.get('active_tab_id'))
+        tokens = branch_tokens(cwd) if cwd else {}
+        herdr.report_metadata(ws['workspace_id'], tokens, [k for k in ('branch', 'sync') if k not in tokens])
+
+
+def event_target(payload):
+    """Plugin hook payload -> sync_branch kwargs ({} = all workspaces)."""
+    try:
+        data = json.loads(payload).get('data', {}) if payload else {}
+    except ValueError:
+        return {}
+    if data.get('workspace_id'):
+        return {'workspace': data['workspace_id']}
+    if data.get('pane_id'):
+        return {'pane': data['pane_id']}
+    return {}
+
+
+class Herdr:
+    def __init__(self):
+        self.bin = os.environ.get('HERDR_BIN_PATH', 'herdr')
+
+    def call(self, *args):
+        out = subprocess.run([self.bin, *args], capture_output=True, text=True)
+        if out.returncode != 0:
+            raise RuntimeError(out.stderr.strip() or f'herdr {" ".join(args)} failed')
+        return json.loads(out.stdout or '{}').get('result', {})
+
+    def pane_cwds(self, workspace=None):
+        panes = self.call('pane', 'list', *(['--workspace', workspace] if workspace else [])).get('panes', [])
+        return [p[k] for p in panes for k in ('cwd', 'foreground_cwd') if p.get(k)]
+
+    def pane_tabs(self, workspace=None):
+        """[(cwd, tab label)] for every pane (of one workspace)."""
+        panes = self.call('pane', 'list', *(['--workspace', workspace] if workspace else [])).get('panes', [])
+        labels = {}
+        for ws in {p['workspace_id'] for p in panes}:
+            labels.update({t['tab_id']: t.get('label') or t['tab_id'] for t in self.call('tab', 'list', '--workspace', ws).get('tabs', [])})
+        return [(p[k], labels.get(p['tab_id'], p['tab_id'])) for p in panes for k in ('cwd', 'foreground_cwd') if p.get(k)]
+
+    def workspaces(self):
+        return self.call('workspace', 'list').get('workspaces', [])
+
+    def panes(self, workspace):
+        return self.call('pane', 'list', '--workspace', workspace).get('panes', [])
+
+    def pane_workspace(self, pane):
+        return self.call('pane', 'get', pane)['pane']['workspace_id']
+
+    def report_metadata(self, workspace, tokens, clear):
+        args = [a for k, v in tokens.items() for a in ('--token', f'{k}={v}')]
+        args += [a for k in clear for a in ('--clear-token', k)]
+        # seq: a slower, older hook run must not overwrite a newer one (fast tab switching).
+        self.call('workspace', 'report-metadata', workspace, '--source', SIDEBAR_SOURCE, '--seq', str(time.time_ns() // 1000), *args)
+
+    def tab_create(self, workspace, cwd, label):
+        self.call('tab', 'create', *(['--workspace', workspace] if workspace else []), '--cwd', str(cwd),
+                  *(['--label', label] if label else []), '--focus')
+
+    def workspace_create(self, cwd, label):
+        return self.call('workspace', 'create', '--cwd', str(cwd), '--label', label, '--focus')['tab']['tab_id']
+
+    def tab_rename(self, tab, label):
+        self.call('tab', 'rename', tab, label)
+
+
+NORMAL_KEYS = 'j,k,g,G,l,h,q,/'
+
+
+def fzf_args(prompt):
+    """Vim-style list: opens in normal mode (j/k move, letters don't filter); / filters, Esc goes back."""
+    return [
+        '--reverse', '--no-sort', '--height=100%', '--delimiter=\t', '--with-nth=2..', '--no-input',
+        f'--prompt={prompt} / ', '--with-shell=sh -c',
+        f'--header={prompt}   j/k move · g/G top/bottom · l or Enter choose · / filter · q or Esc cancel',
+        '--bind=j:down,k:up,g:first,G:last,l:accept,h:abort,q:abort,ctrl-d:half-page-down,ctrl-u:half-page-up',
+        f'--bind=/:show-input+unbind({NORMAL_KEYS})',
+        # Esc while filtering: back to normal mode (keeps the narrowed list); otherwise cancel.
+        f'--bind=esc:transform:[ "$FZF_INPUT_STATE" = enabled ] && echo "hide-input+rebind({NORMAL_KEYS})" || echo abort',
+    ]
+
+
+class Terminal:
+    """fzf (vim keys) for choices, readline in vi mode (pre-filled default) for text. Ctrl-C cancels."""
+
+    def choose(self, prompt, options):
+        lines = ''.join(f'{i}\t{option}\n' for i, option in enumerate(options))
+        out = subprocess.run(['fzf', *fzf_args(prompt)], input=lines, capture_output=True, text=True)
+        return int(out.stdout.split('\t', 1)[0]) if out.returncode == 0 and out.stdout else None
+
+    def ask(self, prompt, default=''):
+        import readline
+        readline.parse_and_bind('set editing-mode vi')  # starts in insert; Esc = normal mode (b/w/0/$/cw…)
+        readline.set_startup_hook(lambda: readline.insert_text(default))
+        try:
+            return input(f'{prompt} (Enter ok · Esc vi-normal · Ctrl-C cancel): ').strip() or default
+        except (EOFError, KeyboardInterrupt):
+            return None
+        finally:
+            readline.set_startup_hook()
+
+    spoken = False
+
+    def say(self, message):
+        self.spoken = True
+        print(message)
+
+
+class Wizard:
+    def __init__(self, herdr, ui, projects=None):
+        self.herdr, self.ui = herdr, ui
+        self.created = False
+        self.projects = default_projects() if projects is None else projects
+
+    # ── entry points ────────────────────────────────────────────────────────
+    def new_tab(self, workspace, cwd):
+        folder = self.pick_folder(workspace, cwd, removal=True)
+        if folder is None:
+            return
+        if folder == BLANK:
+            self.herdr.tab_create(workspace, Path(cwd), None)
+            self.created = True
+            return
+        if folder == REMOVE_FOLDERS:
+            return self.remove_folders(toplevel(cwd) or cwd)
+        target = self.checkout(workspace, folder)
+        if target is None:
+            return
+        label = self.ui.ask('Tab name', target[1])
+        if label:
+            self.herdr.tab_create(workspace, target[0], label)
+            self.created = True
+
+    def new_workspace(self, cwd):
+        name = self.ui.ask('Workspace name', 'WORK')
+        if not name:
+            return
+        folder = self.pick_folder(None, cwd)
+        target = folder and self.checkout(None, folder)
+        if not target:
+            return
+        label = self.ui.ask('First tab name', target[1])
+        if label:
+            self.herdr.tab_rename(self.herdr.workspace_create(target[0], name), label)
+            self.created = True
+
+    # ── steps ───────────────────────────────────────────────────────────────
+    def pick_folder(self, workspace, cwd, removal=False):
+        cwd = Path(cwd)
+        current = toplevel(cwd) or cwd
+        seen, options, paths = {current}, [f'{current}  (current)'], [current]
+        if removal:  # tab mode: the quick plain tab comes first
+            options.insert(0, BLANK)
+            paths.insert(0, BLANK)
+        others = [Path(c) for c in self.herdr.pane_cwds(workspace)] if workspace else []
+        for path in [toplevel(c) or c for c in others if Path(c).is_dir()] + list(self.projects):
+            if path not in seen:
+                seen.add(path)
+                options.append(str(path))
+                paths.append(path)
+        options.append(OTHER_FOLDER)
+        if removal:
+            options.append(REMOVE_FOLDERS)
+        index = self.ui.choose('Folder', options)
+        if index is None:
+            return None
+        if options[index] in (REMOVE_FOLDERS, BLANK):
+            return options[index]
+        if options[index] == OTHER_FOLDER:
+            typed = self.ui.ask('Folder path', str(cwd))
+            if not typed:
+                return None
+            path = Path(typed).expanduser()
+            if not path.is_dir():
+                self.ui.say(f'{path} is not a folder.')
+                return None
+            return path
+        return paths[index]
+
+    def checkout(self, workspace, folder):
+        """(cwd, default tab name) for the new tab, or None when cancelled."""
+        root = toplevel(folder)
+        if root is None:
+            return folder, folder.name
+        users = self.users(root, workspace) if workspace else []
+        branch = git(root, 'branch', '--show-current') or 'detached'
+        own = 'Own branch: separate folder, other tabs keep their files'
+        if users:
+            share = f'Share with {", ".join(users)} ({branch}): same files, a branch switch changes both'
+        else:
+            share = f'Share this folder ({branch})'
+        options = [own, share] if users else [share, own]
+        index = self.ui.choose('Branch', options)
+        if index is None:
+            return None
+        if options[index] == share:
+            return root, root.name
+        return self.own_branch(root)
+
+    def users(self, folder, workspace=None):
+        """Labels of tabs whose pane runs inside `folder` (that exact checkout)."""
+        folder, labels = Path(folder).resolve(), []
+        for cwd, label in self.herdr.pane_tabs(workspace):
+            path = Path(cwd)
+            if path.is_dir() and toplevel(path) and toplevel(path).resolve() == folder and label not in labels:
+                labels.append(label)
+        return labels
+
+    def own_branch(self, root):
+        trees = worktrees(root)
+        main = trees[0][0]
+        opened = {branch: path for path, branch in trees if branch}
+        local = git(root, 'for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads').split()
+        remote = []
+        for ref in git(root, 'for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/remotes').split():
+            name = ref.split('/', 1)[1] if '/' in ref else ref
+            if name != 'HEAD' and name not in local and name not in [r[0] for r in remote]:
+                remote.append((name, ref))
+        busy = {b: self.users(path) for b, path in opened.items()}
+
+        def label(b):
+            if busy.get(b):
+                return f'{b}  (in tab {", ".join(busy[b])})'
+            return f'{b}  (folder: {opened[b]})' if b in opened else b
+
+        options = [NEW_BRANCH] + [label(b) for b in local] + [f'{n}  (remote)' for n, _ in remote]
+        index = self.ui.choose('Branch for this tab', options)
+        if index is None:
+            return None
+        if index == 0:
+            branch = self.ui.ask('New branch name')
+            if not branch:
+                return None
+            bases = list(dict.fromkeys([b for b in (git(root, 'branch', '--show-current'), 'main', 'master') if b in local] + local))
+            base = self.ui.choose(f'Start {branch} from', bases)
+            if base is None:
+                return None
+            return self.add(main, branch, ['-b', branch], bases[base])
+        if index <= len(local):
+            branch = local[index - 1]
+            if busy.get(branch):
+                # A branch lives in one folder only; reusing it would share files with that tab.
+                return self.ui.say(
+                    f'{branch} is checked out in {opened[branch]}, used by tab {", ".join(busy[branch])}.\n'
+                    f'Git allows a branch in one folder only. In that tab run `git switch <its own branch>`, then retry.'
+                )
+            if branch in opened:
+                return opened[branch], branch
+            return self.add(main, branch, [], branch)
+        name, ref = remote[index - 1 - len(local)]
+        return self.add(main, name, ['--track', '-b', name], ref)
+
+    def add(self, main, branch, flags, start):
+        path = main.parent / f'{main.name}-worktrees' / slug(branch)
+        if path.exists():
+            raise RuntimeError(f'{path} already exists; remove it or pick another branch')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        git(main, 'worktree', 'add', '-q', *flags, str(path), start)
+        self.prepare(main, path)
+        return path, branch
+
+    def prepare(self, main, path):
+        spec = importlib.util.spec_from_file_location('herdr_worktree_setup', SETUP)
+        setup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(setup)
+        rules = tomllib.loads(setup.RULES.read_text()).get('repos', {}) if setup.RULES.exists() else {}
+        if main.name in rules:
+            done, _ = setup.apply(rules[main.name], main, path)
+            if done:
+                self.ui.say(f'Prepared {path.name}: ' + ', '.join(done))
+
+    def removable(self, root):
+        used = [Path(c).resolve() for c in self.herdr.pane_cwds() if c]
+        trees = [path for path, _ in worktrees(root)[1:]]
+        return [t for t in trees if not any(u == t.resolve() or t.resolve() in u.parents for u in used)]
+
+    def remove_folders(self, root):
+        if toplevel(root) is None:
+            return self.ui.say(f'{root} is not a git repo.')
+        folders = self.removable(root)
+        if not folders:
+            return self.ui.say('No unused branch folders: every one is open in a tab.')
+        index = self.ui.choose('Remove folder (branch is kept)', [str(f) for f in folders])
+        if index is None:
+            return
+        folder = folders[index]
+        if git(folder, 'status', '--porcelain'):
+            return self.ui.say(f'{folder} has uncommitted changes; commit or stash them first. Kept.')
+        git(root, 'worktree', 'remove', str(folder))
+        self.ui.say(f'Removed {folder}')
+
+
+def main(argv):
+    mode = argv[1] if len(argv) > 1 else 'tab'
+    if mode == 'branch':
+        flags = dict(zip(argv[2::2], argv[3::2]))
+        target = {'pane': flags['--pane']} if '--pane' in flags else (
+            {'workspace': flags['--workspace']} if '--workspace' in flags else event_target(os.environ.get('HERDR_PLUGIN_EVENT_JSON', '')))
+        try:
+            sync_branch(Herdr(), **target)
+        except (RuntimeError, OSError, KeyError, ValueError) as error:
+            print(error, file=sys.stderr)  # display-only: never bother the user
+            return 1
+        return 0
+    cwd = Path(os.environ.get('HERDR_ACTIVE_PANE_CWD') or os.getcwd())
+    ui = Terminal()
+    try:
+        wizard = Wizard(Herdr(), ui)
+        if mode == 'workspace':
+            wizard.new_workspace(cwd)
+        else:
+            wizard.new_tab(os.environ.get('HERDR_ACTIVE_WORKSPACE_ID'), cwd)
+        if ui.spoken and not wizard.created:
+            ui.ask('Press Enter to close')  # the popup would hide the explanation
+    except (RuntimeError, OSError) as error:
+        ui.say(f'\n{error}')
+        ui.ask('Press Enter to close')
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

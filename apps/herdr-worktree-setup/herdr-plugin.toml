@@ -1,13 +1,34 @@
 id = "dotfiles.worktree-setup"
 name = "Worktree setup (dotfiles)"
-version = "0.1.0"
-min_herdr_version = "0.7.0"
-description = "Copy untracked tooling and link node_modules into new worktrees (rules.toml)"
+version = "0.2.0"
+min_herdr_version = "0.9.0"
+description = "Prepare new worktrees (rules.toml) and show the active tab's branch in the Spaces sidebar"
 platforms = ["linux"]
 
 [[events]]
 on = "worktree.created"
 command = ["python3", "setup.py"]
+
+# Spaces sidebar $branch/$sync = the ACTIVE tab's checkout (herdr's built-in
+# `branch` follows the workspace root only). The fish prompt hook covers git switch.
+[[startup]]
+command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "tab.focused"
+command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "pane.focused"
+command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "tab.closed"
+command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "workspace.created"
+command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
 
 [[actions]]
 id = "setup"

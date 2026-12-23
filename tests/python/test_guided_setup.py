@@ -1,0 +1,200 @@
+"""Guided fresh-machine setup: where am I installing (PC / VM / WSL), the
+test-VM guest phase, and the one-line start that finds the FILES drive."""
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+BOOT = ROOT / 'scripts/bootstrap'
+sys.path.insert(0, str(BOOT))
+sys.dont_write_bytecode = True
+
+import setup  # noqa: E402
+import setup_tasks  # noqa: E402
+import setup_ui  # noqa: E402
+
+
+def fake_bin(root, scripts):
+    folder = Path(root) / 'bin'
+    folder.mkdir(exist_ok=True)
+    for name, body in scripts.items():
+        path = folder / name
+        path.write_text('#!/bin/sh\n' + body + '\n')
+        path.chmod(0o755)
+    return folder
+
+
+class DetectMachine(unittest.TestCase):
+    def detect(self, version, virt):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'version'
+            path.write_text(version)
+            return setup.detect_machine(path, virt=lambda: virt)
+
+    def test_wsl_kernel_wins(self):
+        self.assertEqual(self.detect('Linux 6.6 microsoft-standard-WSL2', 'none'), 'wsl')
+
+    def test_hypervisor_means_vm(self):
+        self.assertEqual(self.detect('Linux 7.3 cachyos', 'kvm'), 'vm')
+
+    def test_bare_metal_is_pc(self):
+        self.assertEqual(self.detect('Linux 7.3 cachyos', 'none'), 'pc')
+        self.assertEqual(self.detect('Linux 7.3 cachyos', ''), 'pc')
+
+    def test_machine_maps_to_profile(self):
+        self.assertEqual(setup.MACHINES, {'pc': 'desktop', 'vm': 'desktop', 'wsl': 'wsl'})
+
+
+class VmGuestCatalog(unittest.TestCase):
+    def test_desktop_offers_vm_guest_off_by_default(self):
+        item = next(x for x in setup.catalog(ROOT, 'desktop') if x['id'] == 'feature:vmguest')
+        self.assertFalse(item['default'])
+        self.assertEqual(item['phase'], 'vmguest')
+
+    def test_wsl_has_no_vm_guest(self):
+        self.assertNotIn('feature:vmguest', {x['id'] for x in setup.catalog(ROOT, 'wsl')})
+
+    def test_backend_knows_the_opt_in_phase(self):
+        backend = setup.backend_inputs(ROOT, 'desktop')
+        self.assertIn('vmguest', backend['phases'])
+        self.assertIn('vmguest', backend['optins'])
+        self.assertEqual(setup_tasks.MODULES['vmguest'], 'desktop')
+        self.assertEqual(setup_tasks.OWNERS['vmguest'], 'feature:vmguest')
+
+
+def catalog_items(profile):
+    def item(identifier, **extra):
+        return dict(id=identifier, label=identifier, kind=identifier.split(':')[0], default=True,
+                    required=False, requires=[], **extra)
+    rows = [item('package:fish'), item('config:shell/fish')]
+    if profile == 'desktop':
+        rows.append(dict(item('feature:vmguest'), default=False))
+    return rows
+
+
+def resolve(items, choices):
+    return {'selected': [x['id'] for x in items if choices.get(x['id'], x['default'])]}
+
+
+class MachinePage(unittest.TestCase):
+    def model(self, machine='vm'):
+        loaded = []
+        model = setup_ui.WizardModel(catalog_items('desktop'), resolve, repo='/r', profile='desktop',
+                                     machine=machine, catalog_loader=lambda p: loaded.append(p) or catalog_items(p))
+        return model, loaded
+
+    def test_first_page_asks_where_and_marks_detection(self):
+        model, _ = self.model('vm')
+        rows = {r['id']: r['label'] for r in model.rows()}
+        self.assertIn('machine:pc', rows)
+        self.assertIn('machine:wsl', rows)
+        self.assertIn('(detected)', rows['machine:vm'])
+        self.assertNotIn('(detected)', rows['machine:pc'])
+        self.assertFalse(any(key.startswith('profile:') for key in rows))
+
+    def test_detected_vm_preselects_guest_tools(self):
+        model, _ = self.model('vm')
+        self.assertIn('feature:vmguest', model.selected())
+        self.assertTrue(model.is_selected('machine:vm'))
+
+    def test_choosing_pc_drops_guest_tools_and_keeps_desktop(self):
+        model, loaded = self.model('vm')
+        model.toggle('machine:pc')
+        self.assertEqual((model.machine, model.profile), ('pc', 'desktop'))
+        self.assertNotIn('feature:vmguest', model.selected())
+        self.assertEqual(loaded, [])
+
+    def test_choosing_wsl_switches_catalog(self):
+        model, loaded = self.model('pc')
+        model.toggle('machine:wsl')
+        self.assertEqual((model.machine, model.profile, loaded), ('wsl', 'wsl', ['wsl']))
+
+    def test_enter_on_machine_row_selects_it_and_decision_records_it(self):
+        model, _ = self.model('pc')
+        model.cursor = [r['id'] for r in model.rows()].index('machine:vm')
+        self.assertIsNone(model.key('ENTER'))
+        self.assertEqual(model.decision('save')['machine'], 'vm')
+        self.assertIn('feature:vmguest', model.decision('save')['selected'])
+
+
+class VmGuestPhase(unittest.TestCase):
+    def test_dry_run_opens_ssh_only_to_the_host_gateway(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = fake_bin(tmp, {
+                'ip': 'echo "default via 192.168.122.1 dev enp1s0 proto dhcp src 192.168.122.110"',
+                'systemctl': 'case "$*" in *ufw*) exit 0;; *) exit 1;; esac',
+                'pacman': 'exit 1',
+                'sudo': 'echo "sudo must not run in dry-run" >&2; exit 99',
+            })
+            script = (f'set -g REPO_ROOT {ROOT}; source {ROOT}/scripts/lib.fish; '
+                      f'source {BOOT}/phases/desktop.fish; set -g DOTFILES_DRY_RUN 1; phase_vmguest')
+            result = subprocess.run(['fish', '--no-config', '-c', script], text=True, capture_output=True,
+                                    env=dict(os.environ, PATH=f'{folder}:/usr/bin:/bin'))
+        out = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, out)
+        self.assertNotIn('must not run', out)
+        self.assertIn('would run: sudo pacman -S --needed --noconfirm openssh qemu-guest-agent spice-vdagent', out)
+        self.assertIn('would run: sudo systemctl enable --now sshd', out)
+        self.assertIn('would run: sudo ufw allow from 192.168.122.1 to any port 22 proto tcp', out)
+
+
+class GetScript(unittest.TestCase):
+    """get.sh: curl ... | sh on a fresh install. Finds FILES or clones."""
+
+    def run_get(self, *, drive, drive_repo, mounted=False, cloned=False):
+        tmp = tempfile.mkdtemp()
+        root = Path(tmp)
+        log = root / 'log'
+        labels = root / 'by-label'
+        labels.mkdir()
+        if drive:
+            (labels / 'FILES').touch()
+        mount = root / 'mnt'
+        mount.mkdir()
+        boot = '#!/bin/sh\necho "BOOTSTRAP $0 $*" >> "$LOG"\n'
+        if drive_repo:
+            repo = mount / 'Projects/dotfiles'
+            repo.mkdir(parents=True)
+            (repo / 'bootstrap.sh').write_text(boot)
+        clone = root / 'home/Projects/dotfiles'
+        folder = fake_bin(root, {
+            'sudo': 'echo "sudo $*" >> "$LOG"; "$@"',
+            'mount': 'echo "mount $*" >> "$LOG"',
+            'mountpoint': 'exit ' + ('0' if mounted else '1'),
+            'pacman': 'exit 0',
+            'git': f'echo "git $*" >> "$LOG"; mkdir -p "$3"; printf \'{boot}\' > "$3/bootstrap.sh"',
+        })
+        env = dict(os.environ, PATH=f'{folder}:/usr/bin:/bin', LOG=str(log), HOME=str(root / 'home'),
+                   DOTFILES_DEV_BY_LABEL=str(labels), DOTFILES_DRIVE_MOUNT=str(mount),
+                   DOTFILES_TTY='/dev/null')
+        result = subprocess.run(['/bin/sh', str(ROOT / 'get.sh'), '--resume'], text=True,
+                                capture_output=True, env=env, stdin=subprocess.DEVNULL)
+        return result, (log.read_text() if log.exists() else ''), mount, clone
+
+    def test_unmounted_drive_is_mounted_then_its_repo_runs(self):
+        result, log, mount, _ = self.run_get(drive=True, drive_repo=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f'mount LABEL=FILES {mount}', log)
+        self.assertIn(f'BOOTSTRAP {mount}/Projects/dotfiles/bootstrap.sh --resume', log)
+        self.assertNotIn('git clone', log)
+
+    def test_mounted_drive_is_not_remounted(self):
+        result, log, mount, _ = self.run_get(drive=True, drive_repo=True, mounted=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('mount LABEL', log)
+        self.assertIn(f'BOOTSTRAP {mount}/Projects/dotfiles/bootstrap.sh', log)
+
+    def test_no_drive_clones_from_github(self):
+        result, log, _, clone = self.run_get(drive=False, drive_repo=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f'git clone https://github.com/rafaelsm993/dotfiles.git {clone}', log)
+        self.assertIn(f'BOOTSTRAP {clone}/bootstrap.sh --resume', log)
+        self.assertNotIn('mount LABEL', log)
+
+
+if __name__ == '__main__':
+    unittest.main()

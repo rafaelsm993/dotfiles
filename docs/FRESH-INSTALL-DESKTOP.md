@@ -20,17 +20,31 @@ Reboot into the new system and log in to Hyprland.
 
 ---
 
-## Step 2 — Get the repo
+## Step 2 — Start the guided setup (one line)
 
-With the FILES drive (normal case):
+```sh
+curl -fsSL https://raw.githubusercontent.com/rafaelsm993/dotfiles/main/get.sh | sh
+```
+
+`get.sh` mounts the FILES drive if it is present (sudo once), uses the dotfiles on it, or clones them
+from GitHub when there is no drive, then opens the wizard. Its first page asks **where you are
+installing** and preselects what it detected (`systemd-detect-virt`, the WSL kernel):
+
+- **This PC**: the desktop profile.
+- **Test VM**: the desktop profile plus the `vmguest` phase: openssh, qemu-guest-agent and
+  spice-vdagent, sshd enabled, and a ufw rule allowing SSH from the VM host (the default gateway)
+  only. It prints the SSH host-key fingerprint; compare it on the host before `ssh-copy-id`.
+- **WSL inside Windows**: the wsl profile.
+
+The drive mount lasts until reboot; the `appsdrive` phase adds the permanent fstab line.
+The manual equivalent, if you can't use curl:
 
 ```sh
 sudo mkdir -p /mnt/FILES
 sudo mount LABEL=FILES /mnt/FILES
 cd /mnt/FILES/Projects/dotfiles
+./bootstrap.sh
 ```
-
-This mount lasts until reboot; the `appsdrive` phase adds the permanent fstab line.
 
 After the bootstrap, every config is a symlink into this repo on the drive. If the drive is ever
 missing, Hyprland crashes back to the login screen: log in on a TTY (Ctrl+Alt+F3) and mount it.

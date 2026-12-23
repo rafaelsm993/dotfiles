@@ -91,6 +91,9 @@ libnotify
 vlc
 vlc-plugins-all
 
+# --- Office suite (default for xlsx/docx/pptx/od* via scripts/mimeapps-desktop.txt) ---
+libreoffice-fresh
+
 # --- OBS instant replay: game capture layer for the Flatpak "Game Capture" source + REC overlay ---
 obs-vkcapture
 lib32-obs-vkcapture

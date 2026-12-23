@@ -7,6 +7,24 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+# Where the setup runs decides the profile; a test VM is a desktop plus guest tools.
+MACHINES = {'pc': 'desktop', 'vm': 'desktop', 'wsl': 'wsl'}
+
+
+def _virt():
+    try:
+        return subprocess.run(['systemd-detect-virt', '--vm'], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ''
+
+
+def detect_machine(version_file=Path('/proc/version'), *, virt=_virt):
+    try:
+        if 'microsoft' in Path(version_file).read_text().lower():
+            return 'wsl'
+    except OSError:
+        pass
+    return 'vm' if virt() not in ('', 'none') else 'pc'
 
 
 def read_rows(path):
@@ -69,7 +87,7 @@ def catalog(repo, profile):
         add('feature:cleanup', 'prune')
         for row in read_rows(repo / 'scripts/remove-desktop.txt'):
             add('remove:' + row, 'prune', 'scripts/remove-desktop.txt', row, requires=('feature:cleanup',))
-        for feature in ('hermes', 'loginactivate'):
+        for feature in ('hermes', 'loginactivate', 'vmguest'):
             add('feature:' + feature, feature, default=False)
     # Only proven independent application packages are optional here. Shared
     # desktop/service dependencies stay required until their phase is split.
@@ -182,15 +200,23 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('catalog', 'resolve', 'export', 'status', 'reset', 'wizard', 'resume'))
     parser.add_argument('--confirm-reset', action='store_true', help='explicitly delete progress only, never installed files')
-    parser.add_argument('--profile', choices=('desktop', 'wsl'), default='desktop')
+    parser.add_argument('--profile', choices=('desktop', 'wsl'))
+    parser.add_argument('--machine', choices=tuple(MACHINES))
     parser.add_argument('--selection', type=Path)
     args = parser.parse_args(argv)
+    if args.machine is None:
+        detected = detect_machine()
+        # An explicit --profile that contradicts detection wins (e.g. preview wsl on a PC).
+        args.machine = detected if args.profile in (None, MACHINES[detected]) else (
+            'wsl' if args.profile == 'wsl' else 'pc')
+    if args.profile is None:
+        args.profile = MACHINES[args.machine]
     try:
         if args.command in ('wizard', 'resume'):
             if not sys.stdin.isatty() or not sys.stdout.isatty():
                 parser.error('interactive setup requires a terminal; use bootstrap.fish for noninteractive automation')
             from setup_entry import interactive_setup
-            return interactive_setup(ROOT, args.profile, resume=args.command == 'resume')
+            return interactive_setup(ROOT, args.profile, resume=args.command == 'resume', machine=args.machine)
         if args.command in ('status', 'reset'):
             from setup_state import Journal
             journal = Journal()

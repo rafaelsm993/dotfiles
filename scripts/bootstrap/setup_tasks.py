@@ -25,19 +25,19 @@ MODULES = dict(packages='packages', aur='packages', appsdrive='storage',
                flatpak='applications', appimage='applications', stow='dotfiles',
                wslconf='dotfiles', mise='runtimes', npm='runtimes', rust='runtimes',
                sfplugins='salesforce', omp='shell', herdr='shell', shell='shell',
-               git='shell', services='desktop', desktop='desktop', obs='obs',
+               git='shell', services='desktop', vmguest='desktop', desktop='desktop', obs='obs',
                vivaldi='vivaldi', prune='prune', login='login', loginactivate='login',
                projects='projects', hermes='hermes', verify='verify')
 OWNERS = dict(mise='config:shell/mise', omp='config:shell/fish',
               herdr='config:terminal/herdr', rust='package:pacman:rustup',
               login='config:desktop/screen-themes', obs='config:apps/obs',
               vivaldi='config:apps/vivaldi', hermes='feature:hermes',
-              loginactivate='feature:loginactivate')
+              loginactivate='feature:loginactivate', vmguest='feature:vmguest')
 DEPENDENCIES = dict(aur=('packages',), appsdrive=('packages',),
                     flatpak=('packages','appsdrive'), appimage=('appsdrive',),
                     mise=('stow',), npm=('mise',), sfplugins=('mise',),
                     omp=('stow',), herdr=('stow','npm'), rust=('packages',),
-                    services=('packages',), desktop=('stow',), obs=('flatpak','stow'),
+                    services=('packages',), vmguest=('packages',), desktop=('stow',), obs=('flatpak','stow'),
                     vivaldi=('stow',), login=('stow',), loginactivate=('login',),
                     projects=('git','mise'), hermes=('stow',),
                     prune=('desktop','appimage','flatpak','vivaldi'))
@@ -218,6 +218,10 @@ def _verifier(phase, repo, home, root, data, rows, configs, command, probe):
                     return False
             units = ['virtlogd.socket'] + ['virt'+driver+'d'+suffix+'.socket' for driver in ('qemu','network','nodedev','storage','interface','secret') for suffix in ('','-ro','-admin')]
             return all(ok('systemctl','is-enabled','--quiet',unit) for unit in units) and all(getpass.getuser() in grp.getgrnam(g).gr_mem for g in ('libvirt','docker'))
+        if phase == 'vmguest':
+            # The firewall rule needs root to read; the reachable sshd is the essential postcondition.
+            return (all(ok('pacman','-Q',name) for name in ('openssh','qemu-guest-agent','spice-vdagent')) and
+                    ok('systemctl','is-enabled','--quiet','sshd') and ok('systemctl','is-active','--quiet','sshd'))
         if phase == 'appsdrive':
             mount, apps = _drive(repo,probe)
             if not mount:
@@ -348,7 +352,7 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
             def package_auth(rows=rows):
                 return all(probe_backend(('pacman','-Q','--',row)) == 0 for row in rows) or sudo_auth(probe_backend=probe_backend).probe()
             auth = Auth(package_auth,('sudo','-v'))
-        elif phase in ('appsdrive','services','prune','login','loginactivate','wslconf'):
+        elif phase in ('appsdrive','services','vmguest','prune','login','loginactivate','wslconf'):
             auth = sudo_auth(probe_backend=probe_backend)
         elif phase in ('flatpak','obs','shell'):
             # Dynamic: the drive/ufw/shells state can change during earlier tasks.

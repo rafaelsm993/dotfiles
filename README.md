@@ -199,6 +199,7 @@ kernel and picks the phases, package lists and stow packages.
 | `herdr` | both | installs herdr into `~/.local/bin`, agent integrations (claude/copilot/codex if present), the herdr agent skill |
 | `rust` | desktop | `rustup default stable` |
 | `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), installs AULA/Rapoo WebHID udev rules, re-registers VMs exported to `/mnt/FILES/VMs/*.xml` |
+| `vmguest` | desktop, opt-in (wizard preselects it inside a VM) | openssh + qemu-guest-agent + spice-vdagent, enables sshd, ufw allows SSH from the VM host only, prints the host-key fingerprint |
 | `desktop` | desktop | gsettings theme/cursor, X11 cursor fallback, WezTerm as KDE terminal, default apps (`scripts/mimeapps-desktop.txt`) |
 | `obs` | desktop | OBS instant replay: 20 s replay buffer, VAAPI encoder, `Recording …`/`Instant Replay …` names, password websocket limited to this PC by ufw (`docs/OBS-INSTANT-REPLAY.md`) |
 | `prune` | desktop | removes only `scripts/remove-desktop.txt` packages with checked dependencies; no recursive cleanup or user-data deletion |

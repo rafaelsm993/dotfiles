@@ -128,8 +128,8 @@ class ModelTests(unittest.TestCase):
                                existing_run=True, catalog_loader=lambda profile: items()[:1])
         self.assertEqual(model.key('ENTER')['action'], 'resume')
         profiles = [row['id'] for row in model.rows()]
-        self.assertIn('profile:wsl', profiles)
-        model.cursor = profiles.index('profile:wsl')
+        self.assertIn('machine:wsl', profiles)
+        model.cursor = profiles.index('machine:wsl')
         model.key('SPACE')
         self.assertEqual(model.profile, 'wsl')
         self.assertEqual(model.selected(), {'package:fish'})

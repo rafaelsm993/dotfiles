@@ -11,6 +11,9 @@ return {
           show_close_icon         = false,
           separator_style         = 'thin',
           always_show_bufferline  = true,
+          -- Keep windows and tab pages (an open CodeDiff tab) when closing buffers.
+          close_command           = function(buf) require('custom.buffers').close(buf) end,
+          right_mouse_command     = function(buf) require('custom.buffers').close(buf) end,
           offsets = {
             { filetype = 'NvimTree', text = 'File Explorer', highlight = 'Directory' },
           },
@@ -49,7 +52,7 @@ return {
       { '<S-h>',      '<cmd>BufferLineCyclePrev<cr>',      desc = 'Prev buffer tab' },
       { '<M-S-l>',    '<cmd>BufferLineMoveNext<cr>',       desc = '[B]uffer: move right' },
       { '<M-S-h>',    '<cmd>BufferLineMovePrev<cr>',       desc = '[B]uffer: move left' },
-      { '<leader>bx', '<cmd>bdelete<cr>',                  desc = '[B]uffer: close' },
+      { '<leader>bx', function() require('custom.buffers').close(0) end, desc = '[B]uffer: close' },
       { '<leader>bX', '<cmd>BufferLineCloseOthers<cr>',    desc = '[B]uffer: close others' },
       { '<leader>bp', '<cmd>BufferLineTogglePin<cr>',      desc = '[B]uffer: pin/unpin' },
       { '<leader>b1', '<cmd>BufferLineGoToBuffer 1<cr>',   desc = '[B]uffer: go to 1' },

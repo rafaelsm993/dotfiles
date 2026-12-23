@@ -40,7 +40,10 @@ resize_mode = "prefix+r"                          # was <leader>r (h/j/k/l insid
 copy_mode   = "prefix+["                          # was <leader>[ ; press / inside to search
 
 # ── Tabs ──────────────────────────────────────────────────────────────────
-new_tab      = ["prefix+t", "prefix+c"]           # was <leader>t
+# prefix+t / prefix+c open the tab wizard (popup below): pick a folder and, for a
+# git repo, share its checkout or give the tab its OWN branch in a separate
+# worktree folder. The plain built-in tab (no questions) moves to prefix+alt+t.
+new_tab      = "prefix+alt+t"
 next_tab     = "prefix+n"                         # was <leader>n
 previous_tab = "prefix+p"                         # was <leader>p
 switch_tab   = "prefix+1..9"                      # was <leader>1..9
@@ -51,7 +54,13 @@ close_tab    = ["prefix+w", "prefix+shift+x"]     # was <leader>w
 # prefix+w is Herdr's default workspace picker; it moves here because
 # prefix+w is close_tab above (WezTerm muscle memory wins).
 workspace_picker = "prefix+a"
+# prefix+shift+n (built-in default) now opens the workspace wizard (name, default
+# WORK, + first tab); the plain built-in moves to prefix+alt+n.
+new_workspace    = "prefix+alt+n"
 switch_workspace = "prefix+shift+1..9"            # one workspace per repo/task
+# No prefix: Alt+J / Alt+K are free in Neovim and fish (Ctrl+J/K move Neovim window focus).
+next_workspace     = "alt+j"
+previous_workspace = "alt+k"
 
 # ── Agents ────────────────────────────────────────────────────────────────
 # prefix+g = goto picker (default): every agent, filter b/w/i/d = blocked/working/idle/done.
@@ -59,6 +68,31 @@ switch_workspace = "prefix+shift+1..9"            # one workspace per repo/task
 focus_agent = "prefix+alt+1..9"                   # jump straight to agent N in the sidebar
 
 # ── Agentic-coding popups (session-modal, layout untouched) ───────────────
+# ── New tab / workspace wizard (dotfiles-herdr-work, stowed to ~/.local/bin) ─
+[[keys.command]]
+key = "prefix+t"
+type = "popup"
+command = "dotfiles-herdr-work tab"
+description = "new tab: folder + own branch (worktree) or shared"
+width = "70%"
+height = "60%"
+
+[[keys.command]]
+key = "prefix+c"
+type = "popup"
+command = "dotfiles-herdr-work tab"
+description = "new tab: folder + own branch (worktree) or shared"
+width = "70%"
+height = "60%"
+
+[[keys.command]]
+key = "prefix+shift+n"
+type = "popup"
+command = "dotfiles-herdr-work workspace"
+description = "new workspace (WORK) + first tab"
+width = "70%"
+height = "60%"
+
 [[keys.command]]
 key = "prefix+alt+g"
 type = "popup"
@@ -88,6 +122,13 @@ tab_bar_position = "bottom"                       # matches wezterm tab_bar_at_b
 tab_bar_right = [{ type = "zoom" }, { type = "datetime", format = "%H:%M" }]
 
 # Tell me when a background agent finishes or blocks on input.
+# Spaces sidebar: second line = branch of the ACTIVE tab (a worktree tab shows its
+# own branch). Reported by dotfiles-herdr-work via the dotfiles.worktree-setup
+# plugin (tab/pane focus) and conf.d/herdr-branch.fish (git switch). The built-in
+# `branch`/`git_status` tokens only follow the workspace's root folder.
+[ui.sidebar.spaces]
+rows = [["state_icon", "workspace"], ["$branch", "$sync"]]
+
 [ui.toast]
 delivery = "herdr"
 delay_seconds = 1

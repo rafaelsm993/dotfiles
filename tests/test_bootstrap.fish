@@ -202,7 +202,7 @@ end
 function test_stable_profile_sequences
     set -l out (_boot --help)
     assert_contains 'Phases (wsl): packages wslconf stow mise npm sfplugins omp herdr shell git verify' $out; or return 1
-assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs vivaldi prune login loginactivate shell git projects hermes verify' $out
+assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest desktop obs vivaldi prune login loginactivate shell git projects hermes verify' $out
 end
 
 function test_invalid_phase_and_missing_argument

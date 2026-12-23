@@ -21,7 +21,7 @@ def installed_screen_theme(path=Path('/etc/sddm.conf.d/90-dotfiles-screen-theme.
 
 
 def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executor=None,
-                      failure=failure_action, checkpoint=checkpoint_action):
+                      failure=failure_action, checkpoint=checkpoint_action, machine=None):
     """Review, then explicitly start or save. Resume never applies fresh defaults."""
     if executor is None:
         executor = execute_saved
@@ -37,11 +37,13 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                 model = WizardModel(items, resolve, repo=repo, profile=profile,
                                     screen_theme=installed_screen_theme(),
                                     existing_run=saved is not None,
-                                    catalog_loader=lambda chosen: catalog(repo, chosen))
+                                    catalog_loader=lambda chosen: catalog(repo, chosen),
+                                    machine=machine)
                 if saved is not None and saved['profile'] == profile:
                     model.choices = {item['id']: item['id'] in saved['selection'] for item in items}
                     model.screen_theme = saved['screen_theme']
                 decision = wizard(model)
+                machine = decision.get('machine', machine)
                 if decision['action'] == 'resume':
                     if saved is None:
                         raise StateError('No saved setup to resume.')

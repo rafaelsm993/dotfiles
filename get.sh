@@ -1,0 +1,46 @@
+#!/bin/sh
+# One-line start on a fresh install (Arch/CachyOS, a VM, or WSL):
+#
+#   curl -fsSL https://raw.githubusercontent.com/rafaelsm993/dotfiles/main/get.sh | sh
+#
+# 1. If the FILES data drive exists but isn't mounted, mount it (sudo once).
+# 2. Use the dotfiles on that drive; with no drive, clone them from GitHub.
+# 3. Start the guided setup (./bootstrap.sh), reading answers from the terminal.
+# Arguments are passed through: ... | sh -s -- --resume
+set -eu
+
+LABEL="${DOTFILES_DRIVE_LABEL:-FILES}"
+MOUNT="${DOTFILES_DRIVE_MOUNT:-/mnt/FILES}"
+BY_LABEL="${DOTFILES_DEV_BY_LABEL:-/dev/disk/by-label}"
+URL="${DOTFILES_REPO_URL:-https://github.com/rafaelsm993/dotfiles.git}"
+CLONE="${DOTFILES_CLONE_DIR:-$HOME/Projects/dotfiles}"
+TTY="${DOTFILES_TTY:-/dev/tty}"
+
+if [ -e "$BY_LABEL/$LABEL" ] && ! mountpoint -q "$MOUNT"; then
+    echo "==> Found the $LABEL drive; mounting it at $MOUNT (asks for your sudo password)"
+    sudo mkdir -p "$MOUNT"
+    sudo mount "LABEL=$LABEL" "$MOUNT"
+fi
+
+if [ -f "$MOUNT/Projects/dotfiles/bootstrap.sh" ]; then
+    REPO="$MOUNT/Projects/dotfiles"
+    echo "==> Using the dotfiles on the $LABEL drive: $REPO"
+elif [ -f "$CLONE/bootstrap.sh" ]; then
+    REPO="$CLONE"
+    echo "==> Using the existing clone: $REPO"
+else
+    if ! command -v git >/dev/null 2>&1; then
+        echo "==> Installing git"
+        sudo pacman -S --needed --noconfirm git
+    fi
+    echo "==> No $LABEL drive found; cloning $URL"
+    mkdir -p "$(dirname "$CLONE")"
+    git clone "$URL" "$CLONE"
+    REPO="$CLONE"
+fi
+
+# Piped through curl, stdin is the script itself: the wizard needs the terminal.
+if [ ! -t 0 ] && [ -e "$TTY" ]; then
+    exec sh "$REPO/bootstrap.sh" "$@" < "$TTY"
+fi
+exec sh "$REPO/bootstrap.sh" "$@"

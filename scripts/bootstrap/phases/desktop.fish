@@ -1,3 +1,41 @@
+# Test VM only (opt-in; the wizard preselects it when it detects a VM):
+# SSH reachable from the VM host alone, plus QEMU/SPICE guest tools.
+function phase_vmguest
+    log_info "Phase: test-VM guest (SSH from the host, guest tools)"
+    set -l missing
+    for pkg in openssh qemu-guest-agent spice-vdagent
+        pkg_installed $pkg; or set -a missing $pkg
+    end
+    if test (count $missing) -gt 0
+        run sudo pacman -S --needed --noconfirm $missing; or return 1
+    else
+        log_skip "guest packages installed"
+    end
+    if systemctl is-enabled -q sshd 2>/dev/null; and systemctl is-active -q sshd 2>/dev/null
+        log_skip "sshd enabled and running"
+    else
+        run sudo systemctl enable --now sshd; or return 1
+    end
+
+    # The VM host is the default gateway on the libvirt NAT network.
+    set -l host (ip route show default 2>/dev/null | string match -rg 'via (\S+)')[1]
+    if test -z "$host"
+        log_warn "no default gateway - add the SSH firewall rule by hand"
+    else if systemctl is-active -q ufw 2>/dev/null
+        if test $DOTFILES_DRY_RUN -eq 0; and sudo ufw status | string match -rq "^22/tcp\s+ALLOW( IN)?\s+$host\b"
+            log_skip "ufw already allows SSH from $host"
+        else
+            run sudo ufw allow from $host to any port 22 proto tcp; or return 1
+        end
+    end
+
+    if test $DOTFILES_DRY_RUN -eq 0; and test -f /etc/ssh/ssh_host_ed25519_key.pub
+        log_info "SSH host key: compare it on the host before ssh-copy-id"
+        ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+        log_info "Then on the HOST: ssh-copy-id -i ~/.ssh/id_ed25519.pub "(whoami)"@"(ip route get $host 2>/dev/null | string match -rg 'src (\S+)')
+    end
+end
+
 function phase_services
     log_info "Phase: system services and groups"
 

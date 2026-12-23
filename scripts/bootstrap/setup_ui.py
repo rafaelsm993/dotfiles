@@ -11,11 +11,14 @@ import sys
 PAGES = ('Welcome', 'Platform and tools', 'Applications', 'Configurations',
          'Projects', 'Appearance', 'Cleanup and opt-ins', 'Review')
 FOOTER = 'Arrows move | Space toggle | Enter next | Esc back | Q save/exit | Right expand'
+MACHINES = {'pc': ('desktop', 'This PC (bare-metal desktop)'),
+            'vm': ('desktop', 'Test VM (desktop + SSH from the host + guest tools)'),
+            'wsl': ('wsl', 'WSL inside Windows')}
 
 
 class WizardModel:
     def __init__(self, items, resolver, *, repo, profile, screen_theme='rei',
-                 existing_run=False, catalog_loader=None):
+                 existing_run=False, catalog_loader=None, machine=None):
         self.existing_run = existing_run
         self.catalog_loader = catalog_loader
         self.items = list(items)
@@ -29,11 +32,30 @@ class WizardModel:
         self.cursor = 0
         self.expanded = set()
         self.message = ''
+        self.machine = machine or ('wsl' if profile == 'wsl' else 'pc')
+        self.detected = self.machine
+        self._guest_tools(self.machine == 'vm')
+
+    def _guest_tools(self, wanted):
+        if any(x['id'] == 'feature:vmguest' for x in self.items):
+            self.choices['feature:vmguest'] = wanted
+
+    def choose_machine(self, machine):
+        profile = MACHINES[machine][0]
+        if profile != self.profile and self.catalog_loader is not None:
+            cursor = self.cursor
+            self.change_profile(profile, self.catalog_loader)
+            self.cursor = cursor
+        self.machine = machine
+        self._guest_tools(machine == 'vm')
 
     def selected(self):
         return set(self.resolver(self.items, self.choices)['selected'])
 
     def toggle(self, identifier):
+        if identifier.startswith('machine:'):
+            self.choose_machine(identifier.split(':', 1)[1])
+            return
         if identifier.startswith('profile:') and self.catalog_loader is not None:
             self.change_profile(identifier.split(':', 1)[1], self.catalog_loader)
             return
@@ -81,7 +103,8 @@ class WizardModel:
             rows = ([row('action:resume', 'Resume saved setup (re-probe actual conditions)')] if self.existing_run else [])
             rows.append(row('action:new', 'New setup (nothing runs until Start)'))
             if self.catalog_loader is not None:
-                rows.extend(row('profile:' + p, 'Profile: ' + p) for p in ('desktop', 'wsl'))
+                rows.extend(row('machine:' + key, 'Installing on: ' + label + (' (detected)' if key == self.detected else ''))
+                            for key, (_, label) in MACHINES.items())
             return rows
         if self.page == 1:
             return [x for x in self.items if x['kind'] in ('package', 'tool')]
@@ -113,6 +136,8 @@ class WizardModel:
         return action + ': ' + item['id'] + ('; ' + self.explanation(item['id']) if item['requires'] else '')
 
     def is_selected(self, identifier):
+        if identifier.startswith('machine:'):
+            return identifier == 'machine:' + self.machine
         if identifier.startswith('profile:'):
             return identifier == 'profile:' + self.profile
         if identifier.startswith('theme:'):
@@ -125,7 +150,7 @@ class WizardModel:
         return identifier in self.selected()
 
     def decision(self, action):
-        return dict(action=action, schema=1, repo=self.repo, profile=self.profile,
+        return dict(action=action, schema=1, repo=self.repo, profile=self.profile, machine=self.machine,
                     choices=dict(self.choices), selected=sorted(self.selected()),
                     screen_theme=self.screen_theme, cleanup_confirmed=self.cleanup_confirmed)
 
@@ -153,7 +178,7 @@ class WizardModel:
         elif key == 'ENTER':
             if self.page == 0 and rows and rows[self.cursor]['id'] == 'action:resume':
                 return self.decision('resume')
-            if self.page == 0 and rows and rows[self.cursor]['id'].startswith('profile:'):
+            if self.page == 0 and rows and rows[self.cursor]['id'].startswith(('profile:', 'machine:')):
                 self.toggle(rows[self.cursor]['id'])
                 return None
             if self.page < len(PAGES) - 1:
@@ -179,8 +204,8 @@ def render(screen, model):
                 screen.addnstr(y, 0, text, width - 1, attr)
             except curses.error:
                 pass  # Terminal can shrink between size query and draw.
-    write(0, f'{model.page + 1}/{len(PAGES)} {PAGES[model.page]} - {model.profile}', curses.A_BOLD)
-    context = model.repo if model.page == 0 else (
+    write(0, f'{model.page + 1}/{len(PAGES)} {PAGES[model.page]} - {model.profile} ({model.machine})', curses.A_BOLD)
+    context = (model.repo + ' | Enter on a machine picks it; Enter on New setup continues') if model.page == 0 else (
         'Existing preset is preserved unless changed; only Rei provides animated locking.' if model.page == 5 else
         'Defaults are not removal consent. Personal files are never cleanup targets.' if model.page == 6 else
         'Manual auth/session checkpoints; resume with ./bootstrap.sh --resume' if model.page == 7 else '')

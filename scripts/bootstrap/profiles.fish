@@ -4,7 +4,7 @@ set -g WITH_PHASES
 set -g PROFILE (detect_profile)
 
 # Phases that run only when named with --with or --only.
-set -g OPT_IN_PHASES projects hermes loginactivate
+set -g OPT_IN_PHASES projects hermes loginactivate vmguest
 
 # Order matters (both profiles):
 #   stow before mise  (the mise config arrives via stow)
@@ -21,7 +21,7 @@ function set_profile_vars
             set -g PHASES packages wslconf stow mise npm sfplugins omp herdr shell git verify
         case desktop
             set -g STOW_PACKAGES shell/fish editor/nvim shell/fastfetch shell/mise terminal/herdr terminal/yazi agents/hermes-live shell/ssh terminal/wezterm desktop/hypr desktop/noctalia desktop/uwsm desktop/gtk desktop/qt6ct apps/swash gaming/mangohud desktop/wallpapers apps/bruno apps/hardware-hubs apps/keymap-sheet desktop/screen-themes apps/obs apps/vivaldi
-            set -g PHASES packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services desktop obs vivaldi prune login loginactivate shell git projects hermes verify
+            set -g PHASES packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest desktop obs vivaldi prune login loginactivate shell git projects hermes verify
         case '*'
             return 1
     end

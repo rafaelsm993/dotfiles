@@ -102,7 +102,8 @@ class WorktreeSetup(unittest.TestCase):
     def test_manifest_hooks_creation_and_offers_a_manual_action(self):
         manifest = tomllib.loads((PLUGIN / 'herdr-plugin.toml').read_text())
         self.assertEqual(manifest['id'], 'dotfiles.worktree-setup')
-        self.assertEqual([e['on'] for e in manifest['events']], ['worktree.created'])
+        setup_hooks = [e['on'] for e in manifest['events'] if e['command'] == ['python3', 'setup.py']]
+        self.assertEqual(setup_hooks, ['worktree.created'])
         self.assertEqual(manifest['actions'][0]['id'], 'setup')
 
     def test_tramontina_rules_cover_the_untracked_project_files(self):
