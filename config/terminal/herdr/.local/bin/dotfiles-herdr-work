@@ -27,7 +27,6 @@ import tomllib
 
 REPO = Path(__file__).resolve().parents[5]  # config/terminal/herdr/.local/bin/<this>
 SETUP = REPO / 'apps/herdr-worktree-setup/setup.py'
-PROJECTS_LIST = REPO / 'scripts/projects.txt'
 
 BLANK = '+ Blank terminal (here, like the + button)'
 NEW_BRANCH = '+ New branch…'
@@ -65,12 +64,15 @@ def slug(branch):
     return branch.replace('/', '-')
 
 
-def default_projects():
-    root = Path('/mnt/FILES/Projects') if Path('/mnt/FILES/Projects').is_dir() else Path.home() / 'Projects'
-    names = []
-    if PROJECTS_LIST.is_file():
-        names = [line.split('|')[0] for line in PROJECTS_LIST.read_text().splitlines() if line and not line.startswith('#')]
-    return [root / name for name in names if (root / name).is_dir()]
+def default_projects(root=None):
+    """Every git repo directly in the Projects folder: the public defaults and the
+    repos you picked after signing in (private ones are never listed in this repo)."""
+    if root is None:
+        root = Path('/mnt/FILES/Projects') if Path('/mnt/FILES/Projects').is_dir() else Path.home() / 'Projects'
+    if not Path(root).is_dir():
+        return []
+    return sorted((p for p in Path(root).iterdir() if (p / '.git').exists() and not p.name.startswith('.')),
+                  key=lambda p: p.name.lower())
 
 
 SIDEBAR_SOURCE = 'dotfiles.branch'

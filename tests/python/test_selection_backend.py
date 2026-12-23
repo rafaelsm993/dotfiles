@@ -51,7 +51,7 @@ set -g SELECTED_IDS feature:projects project:chosen
 set -g SELECTED_ROWS (printf 'projects\\tchosen|owner/chosen||echo prepare')
 phase_projects
 """)
-        self.assertIn('RUN retry|3|git|clone|git@github.com:owner/chosen.git|', output)
+        self.assertIn('RUN retry|3|git|clone|https://github.com/owner/chosen.git|', output)
         self.assertIn('|mise|exec|--|bash|-c|echo prepare', output)
         self.assertNotIn('tramontina', output)
 

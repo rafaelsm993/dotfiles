@@ -253,7 +253,11 @@ class WizardModel:
                     result.extend(x for x in configs if x['id'].startswith('config:' + category + '/'))
             return result
         if self.page == 4:
-            return [x for x in self.items if x['kind'] == 'project' or x['id'] == 'feature:projects']
+            rows = [x for x in self.items if x['kind'] == 'project' or x['id'] == 'feature:projects']
+            if any(x['id'] == 'feature:repos' for x in self.items):
+                rows.append(row('feature:repos', 'Your GitHub repositories, private ones too: sign in to GitHub '
+                                'during setup, then pick which to clone'))
+            return rows
         if self.page == 5:
             return [row('theme:' + name, name) for name in ('rei', 'anime-sea', 'moon-wreck', 'berserk')]
         if self.page == 6:

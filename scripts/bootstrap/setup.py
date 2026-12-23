@@ -130,6 +130,8 @@ def catalog(repo, profile):
                 raise ValueError('malformed project row: ' + row)
             add('project:' + row.split('|')[0], 'projects', 'scripts/projects.txt', row,
                 requires=('feature:projects',))
+    if 'repos' in backend['phases']:
+        add('feature:repos', 'repos')
     if profile == 'desktop':
         add('feature:cleanup', 'prune')
         for row in read_rows(repo / 'scripts/remove-desktop.txt'):

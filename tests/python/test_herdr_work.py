@@ -187,6 +187,14 @@ class HerdrWork(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), '1\tbeta')
 
+    def test_projects_are_the_git_repos_in_the_projects_folder(self):
+        root = self.tmp / 'proj'
+        for name, repo in (('b-private', True), ('a-public', True), ('notes', False), ('.hidden', True)):
+            (root / name).mkdir(parents=True)
+            if repo:
+                (root / name / '.git').mkdir()
+        self.assertEqual([p.name for p in self.work.default_projects(root)], ['a-public', 'b-private'])
+
     def test_folder_choices_list_current_dir_workspace_tabs_and_projects(self):
         herdr = FakeHerdr({'w5': [str(self.cgapp), str(self.repo / 'force-app')]})
         ui = Script(None)

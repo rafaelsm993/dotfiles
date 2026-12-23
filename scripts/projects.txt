@@ -1,14 +1,10 @@
-# Cloned by the opt-in "projects" phase into /mnt/FILES/Projects when the FILES
-# drive is mounted, else ~/Projects (needs the GitHub SSH key the git phase restores).
-# dir|github owner/repo|mise tools for mise.local.toml (tool=version, space separated)|prepare command|worktrees (dir=branch, space separated, next to the clone)
+# Public repos cloned by default by the "projects" phase, over HTTPS (no GitHub
+# account needed), into /mnt/FILES/Projects when the FILES drive is mounted,
+# else ~/Projects. Your own repos, private ones included, are picked after a
+# GitHub sign-in by the "repos" phase. Never list private repos here: this
+# repository is public.
+# dir|github owner/repo|mise tools (tool=version, space separated)|prepare command|worktrees (dir=branch)
 dotfiles|rafaelsm993/dotfiles||
 # Neovim Salesforce plugin; the dotfiles load it from here (config/editor/nvim/.config/nvim/lua/custom/plugins/salesforce_sf.lua).
 sf-neovim-dx|rafaelsm993/sf-neovim-dx||
-obisidian-journal|rafaelsm993/obisidian-journal||
-tauri-app|rafaelsm993/tauri-project|java=temurin-17|npm ci && npx playwright install chromium
-# tramontina-sf: no prep - its .gitignore is "/*", so package.json, the lock
-# file and jest.config.js are not in git and a fresh clone has nothing to install.
-tramontina-sf|rafaelsm993/tramontina-sf|node=22|
-# Both Bruno collections live in a dedicated private repository.
-apis-collection|rafaelsm993/apis-collection||
-tramontina-cgapp|rafaelsm993/tramontina-cgapp|node=22|
+tauri-app|rafaelsm993/tauri-project||

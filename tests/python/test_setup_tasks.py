@@ -89,23 +89,12 @@ class TaskTests(unittest.TestCase):
             rebuilt = tasks.build_tasks(repo,data,repo/'selection.json',probe_backend=lambda argv: 1,home=home)
         self.assertIn(str(source.relative_to(repo)),rebuilt[0].inputs)
 
-    def test_project_auth_is_live_for_each_selected_remote_and_agent_key(self):
-        tasks, repo, home, data, built, calls, codes = self.fixture(['git','projects'], [
-            ('feature:projects','projects','',''),
-            ('project:private','projects','scripts/projects.txt','private|owner/private||')])
-        auth = built['projects'].auth
-        self.assertFalse(auth.probe())
-        pub = home/'.ssh/id_ed25519_github.pub'
-        pub.parent.mkdir()
-        pub.write_text('public fixture')
-        codes[('ssh-add','-T',str(pub))] = 0
-        remote = ('git','-c','core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=10','ls-remote','git@github.com:owner/private.git')
-        codes[remote] = 0
-        self.assertTrue(auth.probe())
-        codes[remote] = 128
-        self.assertFalse(auth.probe())
-        self.assertNotIn(('sudo','-v'),calls)
-        self.assertEqual(built['projects'].depends, ('git',))
+    def test_public_projects_and_your_repos_need_no_runner_auth_gate(self):
+        tasks, repo, home, data, built, calls, codes = self.fixture(['projects','repos'], [
+            ('feature:projects','projects','',''),('project:a','projects','scripts/projects.txt','a|owner/a||'),
+            ('feature:repos','repos','','')])
+        self.assertIsNone(built['projects'].auth, 'public HTTPS clones need no account')
+        self.assertIsNone(built['repos'].auth, 'the repos phase guides its own GitHub sign-in')
 
     def test_project_checkout_and_prep_marker_rechecked(self):
         tasks, repo, home, data, built, calls, codes = self.fixture(['projects'], [

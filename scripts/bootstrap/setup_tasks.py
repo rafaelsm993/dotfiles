@@ -27,19 +27,19 @@ MODULES = dict(packages='packages', aur='packages', appsdrive='storage',
                sfplugins='salesforce', omp='shell', herdr='shell', shell='shell',
                git='shell', services='desktop', vmguest='desktop', desktop='desktop', obs='obs',
                vivaldi='vivaldi', prune='prune', login='login', loginactivate='login',
-               projects='projects', hermes='hermes', verify='verify')
+               projects='projects', repos='projects', hermes='hermes', verify='verify')
 OWNERS = dict(mise='config:shell/mise', omp='config:shell/fish',
               herdr='config:terminal/herdr', rust='package:pacman:rustup',
               login='config:desktop/screen-themes', obs='config:apps/obs',
               vivaldi='config:apps/vivaldi', hermes='feature:hermes',
-              loginactivate='feature:loginactivate', vmguest='feature:vmguest')
+              loginactivate='feature:loginactivate', vmguest='feature:vmguest', repos='feature:repos')
 DEPENDENCIES = dict(aur=('packages',), appsdrive=('packages',),
                     flatpak=('packages','appsdrive'), appimage=('appsdrive',),
                     mise=('stow',), npm=('mise',), sfplugins=('mise',),
                     omp=('stow',), herdr=('stow','npm'), rust=('packages',),
                     services=('packages',), vmguest=('packages',), desktop=('stow',), obs=('flatpak','stow'),
                     vivaldi=('stow',), login=('stow',), loginactivate=('login',),
-                    projects=('git','mise'), hermes=('stow',),
+                    projects=('git','mise'), repos=('packages','git'), hermes=('stow',),
                     prune=('desktop','appimage','flatpak','vivaldi'))
 
 
@@ -209,6 +209,12 @@ def _verifier(phase, repo, home, root, data, rows, configs, command, probe):
                               ok('systemctl','is-enabled','--quiet','sddm.service')))
         if phase == 'projects':
             return _projects(repo,home,rows,probe)
+        if phase == 'repos':
+            # Decided (picked or skipped) and every picked repo is a git checkout.
+            import github_repos
+            state = Path(os.environ.get('XDG_STATE_HOME',str(home/'.local/state')))/'dotfiles/bootstrap'
+            return github_repos.verified(state, lambda folder: ok('git','-C',folder,'rev-parse','--is-inside-work-tree')) \
+                and github_repos.decided(state)
         if phase == 'git':
             return (fish('test (git config --global init.defaultBranch) = main; and test (git config --global core.autocrlf) = input; and test (git config --global url.git@github.com:.pushInsteadOf) = https://github.com/') and
                     ok('ssh-keygen','-F','github.com','-f',str(home/'.ssh/known_hosts')))
@@ -335,6 +341,7 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
                      wslconf=('scripts/wsl.conf.template',),
                      appsdrive=('scripts/apps-drive.conf',), appimage=('scripts/apps-drive.conf',),
                      flatpak=('scripts/apps-drive.conf',), projects=('scripts/apps-drive.conf',),
+                     repos=('scripts/bootstrap/github_repos.py','scripts/projects.txt','scripts/apps-drive.conf'),
                      desktop=('apps/swash/configure.py','scripts/mimeapps-desktop.txt'),
                      services=('scripts/udev/70-aula-f75-he.rules','scripts/udev/70-rapoo-vt7.rules'),
                      login=('scripts/login-theme-select','scripts/bootstrap/defaults.json','apps/screen-themes/build.py'),
@@ -373,22 +380,8 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
                     needed = bool(path) and path not in (root/'etc/shells').read_text().splitlines()
                 return not needed or sudo_auth(probe_backend=probe_backend).probe()
             auth = Auth(_safe(need_sudo),('sudo','-v'))
-        elif phase == 'projects':
-            public = home/'.ssh/id_ed25519_github.pub'
-            remotes = tuple('git@github.com:'+row.split('|')[1]+'.git' for row in rows)
-            def agent_probe(argv):
-                runtime = os.environ.get('XDG_RUNTIME_DIR')
-                if not os.environ.get('SSH_AUTH_SOCK') and runtime:
-                    return probe_backend(('env','SSH_AUTH_SOCK='+runtime+'/ssh-agent.socket',*argv))
-                return probe_backend(argv)
-            def project_probe():
-                return all(ssh_auth(public,remote,probe_backend=agent_probe).probe() for remote in remotes)
-            # Do not decide at build time: git phase can restore the key later.
-            # Its child-only exported SSH_AUTH_SOCK cannot update this Python
-            # parent, so use the same socket fallback explicitly for auth too.
-            auth = Auth(project_probe,('fish','-c',
-                        'set -q SSH_AUTH_SOCK; or set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket; exec ssh-add $argv[1]',
-                        '--',str(public.with_suffix(''))))
+        # projects: public HTTPS clones, no account. repos: the phase itself guides
+        # the GitHub sign-in (github_repos.py), so neither needs a Runner auth gate.
         seen = {task.id for task in result}
         depends = tuple(x for x in DEPENDENCIES.get(phase,()) if x in seen)
         if phase == 'verify':

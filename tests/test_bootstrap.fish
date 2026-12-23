@@ -147,9 +147,11 @@ function test_hermes_phase_is_opt_in
 end
 
 function test_projects_restores_bruno_from_the_dedicated_repo
+    # apis-collection is private: it comes from the signed-in repo picker, never projects.txt.
     set -l out (_boot --dry-run --profile desktop --only projects)
-    if not string match -q -- '*git clone git@github.com:rafaelsm993/apis-collection.git */Projects/apis-collection' $out
-        assert_contains 'apis-collection already cloned' $out; or return 1
+    if string match -q -- '*apis-collection*' $out
+        echo '    a private repo is still listed in the public projects.txt'
+        return 1
     end
     if string match -q -- '*tramontina-sf-intelipost*' $out
         echo '    projects still provisions the old Intelipost worktree'
@@ -201,8 +203,8 @@ function test_fresh_hermes_provisions_cli_without_a_backup
 end
 function test_stable_profile_sequences
     set -l out (_boot --help)
-    assert_contains 'Phases (wsl): packages wslconf stow mise npm sfplugins omp herdr shell git verify' $out; or return 1
-assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest desktop obs vivaldi prune login loginactivate shell git projects hermes verify' $out
+    assert_contains 'Phases (wsl): packages wslconf stow mise npm sfplugins omp herdr shell git repos verify' $out; or return 1
+    assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest desktop obs vivaldi prune login loginactivate shell git projects repos hermes verify' $out
 end
 
 function test_invalid_phase_and_missing_argument
@@ -238,7 +240,7 @@ end
 
 function test_projects_clones_sf_neovim_dx_next_to_dotfiles
     set -l out (_boot --dry-run --profile desktop --only projects)
-    if not string match -q -- '*git clone git@github.com:rafaelsm993/sf-neovim-dx.git */Projects/sf-neovim-dx' $out
+    if not string match -q -- '*git clone https://github.com/rafaelsm993/sf-neovim-dx.git */Projects/sf-neovim-dx' $out
         assert_contains 'sf-neovim-dx already cloned' $out; or return 1
     end
     for profile in desktop wsl
@@ -250,14 +252,16 @@ function test_projects_clones_sf_neovim_dx_next_to_dotfiles
     end
 end
 
-function test_projects_clone_over_ssh_without_gh_login
+function test_public_projects_need_no_account_and_your_repos_are_guided
     set -l out (_boot --dry-run --profile desktop --only projects)
     assert_contains 'Phase: projects' $out; or return 1
-    if string match -q -- '*gh auth*' $out; or string match -q -- '*gh repo clone*' $out
-        echo '    projects still depends on a gh web login'
+    if string match -q -- '*gh auth*' $out; or string match -q -- '*id_ed25519_github*' $out
+        echo '    public projects still need a GitHub login or key'
         return 1
     end
-    assert_contains 'id_ed25519_github' $out
+    set -l repos (_boot --dry-run --profile desktop --only repos)
+    assert_contains 'Phase: your GitHub repositories' $repos; or return 1
+    assert_contains 'github_repos.py --root' $repos
 end
 
 function test_git_phase_restores_github_ssh_key_from_the_drive

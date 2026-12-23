@@ -24,11 +24,12 @@ class Catalog(unittest.TestCase):
         ids = [item['id'] for item in items]
         self.assertEqual(ids, sorted(set(ids)))
         self.assertIn('config:apps/swash', ids)
-        self.assertIn('project:obisidian-journal', ids)
+        self.assertIn('project:sf-neovim-dx', ids)
+        self.assertIn('feature:repos', ids)
         self.assertNotIn('package:pacman:flameshot', ids)
         self.assertIn('remove:flameshot', ids)
         project = next(item for item in items if item['id'] == 'project:tauri-app')
-        self.assertIn('npm ci', project['source_row'])
+        self.assertEqual(project['source_row'], 'tauri-app|rafaelsm993/tauri-project||')  # no recipes
         self.assertTrue(project['default'])
         self.assertTrue(next(item for item in items if item['id'] == 'feature:projects')['default'])
 
