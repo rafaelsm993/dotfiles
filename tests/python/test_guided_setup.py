@@ -121,6 +121,224 @@ class MachinePage(unittest.TestCase):
         self.assertIn('feature:vmguest', model.decision('save')['selected'])
 
 
+class VimMotions(unittest.TestCase):
+    def model(self):
+        rows = [dict(id=f'package:p{i}', label=f'p{i}', kind='package', default=True, required=False, requires=[])
+                for i in range(30)]
+        rows += [dict(id='config:shell/fish', label='fish', kind='config', default=True, required=False, requires=[])]
+        model = setup_ui.WizardModel(rows, resolve, repo='/r', profile='desktop')
+        model.page = 1
+        return model
+
+    def test_j_k_g_G_and_half_pages(self):
+        model = self.model()
+        model.key('j'); model.key('j'); model.key('k')
+        self.assertEqual(model.cursor, 1)
+        model.key('G')
+        self.assertEqual(model.cursor, 29)
+        model.key('g')
+        self.assertEqual(model.cursor, 0)
+        model.key('CTRL_D')
+        self.assertEqual(model.cursor, 10)
+        model.key('CTRL_U')
+        self.assertEqual(model.cursor, 0)
+
+    def test_l_next_page_h_previous(self):
+        model = self.model()
+        model.key('l')
+        self.assertEqual(model.page, 2)
+        model.key('h')
+        self.assertEqual(model.page, 1)
+
+    def test_l_h_expand_and_collapse_a_group(self):
+        model = self.model()
+        model.page = 3
+        self.assertEqual(model.rows()[0]['id'], 'group:shell')
+        model.key('l')
+        self.assertEqual((model.page, model.expanded), (3, {'shell'}))
+        model.key('h')
+        self.assertEqual((model.page, model.expanded), (3, set()))
+
+    def test_menus_take_j_k_l(self):
+        self.assertEqual(setup_ui.menu_key('j', 0, 3), (1, None))
+        self.assertEqual(setup_ui.menu_key('k', 1, 3), (0, None))
+        self.assertEqual(setup_ui.menu_key('G', 0, 3), (2, None))
+        self.assertEqual(setup_ui.menu_key('l', 2, 3), (2, 2))
+        self.assertEqual(setup_ui.menu_key('q', 1, 3), (1, 'save'))
+
+    def test_footer_teaches_the_vim_keys(self):
+        for text in ('j/k', 'g/G', 'h/l', 'Space'):
+            self.assertIn(text, setup_ui.FOOTER)
+
+
+class WizardPalette(unittest.TestCase):
+    EXPORT = 'local primary = "rgb(72981b)"\nlocal surface = "rgb(ecf7d4)"\nlocal on_surface = "rgb(1a1b18)"\n' \
+             'local secondary = "rgb(35961d)"\nlocal error = "rgb(fd4663)"\n'
+
+    def test_published_palette_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'dotfiles-palette.json').write_text(
+                '{"mode":"noctalia","surface":"#101010","on_surface":"#eeeeee","primary":"#ff8800","secondary":"#00ff88","error":"#ff0000"}')
+            palette = setup_ui.load_palette(runtime=tmp, home=tmp)
+        self.assertEqual((palette['mode'], palette['primary']), ('noctalia', '#ff8800'))
+
+    def test_live_noctalia_export_before_bootstrap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, '.config/hypr').mkdir(parents=True)
+            Path(tmp, '.config/hypr/noctalia.lua').write_text(self.EXPORT)
+            Path(tmp, 'noctalia-wayland-0.sock').touch()
+            palette = setup_ui.load_palette(runtime=tmp, home=tmp)
+        self.assertEqual((palette['mode'], palette['primary'], palette['surface']), ('noctalia', '#72981b', '#ecf7d4'))
+
+    def test_tokyo_night_without_a_running_noctalia(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, '.config/hypr').mkdir(parents=True)
+            Path(tmp, '.config/hypr/noctalia.lua').write_text(self.EXPORT)
+            palette = setup_ui.load_palette(runtime=tmp, home=tmp)
+        self.assertEqual(palette, setup_ui.TOKYO_NIGHT)
+
+    def test_nearest_xterm_256_colour(self):
+        self.assertEqual(setup_ui.xterm256('#000000'), 16)
+        self.assertEqual(setup_ui.xterm256('#ffffff'), 231)
+        self.assertEqual(setup_ui.xterm256('#ff0000'), 196)
+        self.assertEqual(setup_ui.xterm256('#7aa2f7'), 111)
+
+
+class ResumeOpensReview(unittest.TestCase):
+    def test_resume_shows_the_review_page_with_saved_choices_then_runs(self):
+        import setup_entry
+        from setup_state import Journal, new_state
+        from unittest.mock import patch as mock_env
+        with tempfile.TemporaryDirectory() as tmp, mock_env.dict(os.environ, {'XDG_STATE_HOME': tmp}):
+            items = setup.catalog(ROOT, 'desktop')
+            chosen = setup.resolve(items, {'feature:vmguest': True})['selected']
+            journal = Journal()
+            with journal.locked():
+                journal.save(new_state(ROOT, 'desktop', chosen))
+            seen, ran = {}, []
+
+            def wizard(model):
+                seen.update(page=model.page, machine=model.machine, selected=model.selected())
+                return model.decision('start')
+            code = setup_entry.interactive_setup(ROOT, 'wsl', resume=True, wizard=wizard,
+                                                 executor=lambda *a: ran.append(a[2]['profile']) or 0)
+        self.assertEqual(code, 0)
+        self.assertEqual(seen['page'], len(setup_ui.PAGES) - 1)
+        self.assertEqual(seen['machine'], 'vm')
+        self.assertEqual(seen['selected'], set(chosen))
+        self.assertEqual(ran, ['desktop'])
+
+
+class CtrlCAnywhere(unittest.TestCase):
+    def test_interrupted_step_resumes_where_it_stopped(self):
+        from setup_state import Journal, Runner, Task, new_state
+        with tempfile.TemporaryDirectory() as tmp:
+            done, interrupted = set(), []
+            tasks = [Task(name, (name,), lambda name=name: name in done) for name in ('a', 'b', 'c')]
+
+            def backend(argv):
+                if argv[0] == 'b' and not interrupted:
+                    interrupted.append(True)
+                    raise KeyboardInterrupt
+                done.add(argv[0])
+                return 0
+            journal = Journal(Path(tmp))
+            with journal.locked():
+                data = new_state(ROOT, 'desktop', ['package:pacman:fish'])
+                self.assertEqual(Runner(journal, data, backend=backend).run(tasks), 130)
+                saved = journal.load(ROOT)
+                self.assertEqual(saved['tasks']['a']['status'], 'done')
+                self.assertEqual((saved['tasks']['b']['status'], saved['tasks']['b']['error']), ('pending', 'interrupted'))
+                self.assertEqual(Runner(journal, saved, backend=backend).run(tasks), 0)
+            self.assertEqual(done, {'a', 'b', 'c'})
+
+    def test_ctrl_c_outside_a_step_saves_and_exits_cleanly(self):
+        import setup_entry
+        from setup_state import Journal
+        from unittest.mock import patch as mock
+        with tempfile.TemporaryDirectory() as tmp, mock.dict(os.environ, {'XDG_STATE_HOME': tmp}):
+            def executor(*args):
+                raise KeyboardInterrupt  # e.g. while exporting the selection
+            code = setup_entry.interactive_setup(ROOT, 'desktop', wizard=lambda m: m.decision('start'),
+                                                 executor=executor)
+            self.assertEqual(code, 130)
+            self.assertIsNotNone(Journal().load(ROOT))
+            ran = []
+            code = setup_entry.interactive_setup(ROOT, 'desktop', resume=True, wizard=lambda m: m.decision('start'),
+                                                 executor=lambda *a: ran.append(1) or 0)
+            self.assertEqual((code, ran), (0, [1]))
+
+    def test_main_never_prints_a_traceback_on_ctrl_c(self):
+        import io
+        from contextlib import redirect_stderr
+        from unittest.mock import patch as mock
+        import setup_entry
+        err = io.StringIO()
+        with mock.object(setup_entry, 'interactive_setup', side_effect=KeyboardInterrupt), \
+                mock.object(sys.stdin, 'isatty', return_value=True), \
+                mock.object(sys.stdout, 'isatty', return_value=True), redirect_stderr(err):
+            code = setup.main(['wizard', '--machine', 'pc'])
+        self.assertEqual(code, 130)
+        self.assertIn('./bootstrap.sh --resume', err.getvalue())
+
+
+class FilesDrive(unittest.TestCase):
+    def report(self, *, present=True, fstype='btrfs', targets='', writable=True, folders=('Projects', 'Apps', 'Backups')):
+        with tempfile.TemporaryDirectory() as tmp:
+            labels = Path(tmp, 'by-label')
+            labels.mkdir()
+            if present:
+                Path(labels, 'FILES').touch()
+            mount = Path(tmp, 'mnt')
+            mount.mkdir()
+            for name in folders:
+                (mount / name).mkdir()
+
+            def run(argv):
+                return {'lsblk': fstype, 'findmnt': targets.replace('MNT', str(mount))}[argv[0]]
+            row = f'LABEL=FILES|{mount}|btrfs|rw|Apps'
+            return setup.drive_report(row, by_label=labels, run=run,
+                                      writable=lambda path: writable)
+
+    def test_absent_drive_means_home_folder(self):
+        state, text = self.report(present=False)
+        self.assertEqual(state, 'absent')
+        self.assertIn('home', text)
+
+    def test_wrong_filesystem_is_refused(self):
+        state, text = self.report(fstype='ext4')
+        self.assertEqual(state, 'wrong-fs')
+        self.assertIn('ext4', text)
+
+    def test_unmounted_drive_will_be_mounted(self):
+        self.assertEqual(self.report()[0], 'unmounted')
+
+    def test_mounted_elsewhere_is_reported(self):
+        state, text = self.report(targets='/run/media/user/FILES')
+        self.assertEqual(state, 'elsewhere')
+        self.assertIn('/run/media/user/FILES', text)
+
+    def test_read_only_mount_is_reported(self):
+        self.assertEqual(self.report(targets='MNT', writable=False)[0], 'readonly')
+
+    def test_healthy_drive_lists_missing_folders(self):
+        state, text = self.report(targets='MNT', folders=('Projects',))
+        self.assertEqual(state, 'ok')
+        self.assertIn('Apps', text)
+        self.assertIn('created by the setup', text)
+
+    def test_welcome_page_shows_the_drive_check(self):
+        model = setup_ui.WizardModel(catalog_items('desktop'), resolve, repo='/r', profile='desktop',
+                                     drive=('unmounted', 'FILES drive found, not mounted'))
+        self.assertEqual(model.drive[0], 'unmounted')
+
+
+class LocalBinOnPath(unittest.TestCase):
+    def test_wizard_sees_tools_installed_into_local_bin(self):
+        self.assertEqual(setup.with_local_bin('/usr/bin:/bin', '/home/u'), '/home/u/.local/bin:/usr/bin:/bin')
+        self.assertEqual(setup.with_local_bin('/home/u/.local/bin:/usr/bin', '/home/u'), '/home/u/.local/bin:/usr/bin')
+
+
 class VmGuestPhase(unittest.TestCase):
     def test_dry_run_opens_ssh_only_to_the_host_gateway(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -145,7 +363,7 @@ class VmGuestPhase(unittest.TestCase):
 class GetScript(unittest.TestCase):
     """get.sh: curl ... | sh on a fresh install. Finds FILES or clones."""
 
-    def run_get(self, *, drive, drive_repo, mounted=False, cloned=False):
+    def run_get(self, *, drive, drive_repo, mounted=False, cloned=False, fstype='btrfs'):
         tmp = tempfile.mkdtemp()
         root = Path(tmp)
         log = root / 'log'
@@ -163,8 +381,9 @@ class GetScript(unittest.TestCase):
         clone = root / 'home/Projects/dotfiles'
         folder = fake_bin(root, {
             'sudo': 'echo "sudo $*" >> "$LOG"; "$@"',
-            'mount': 'echo "mount $*" >> "$LOG"',
-            'mountpoint': 'exit ' + ('0' if mounted else '1'),
+            'mount': 'echo "mount $*" >> "$LOG"; touch "$LOG.mounted"',
+            'mountpoint': '[ -e "$LOG.mounted" ] && exit 0; exit ' + ('0' if mounted else '1'),
+            'lsblk': f'echo {fstype}',
             'pacman': 'exit 0',
             'git': f'echo "git $*" >> "$LOG"; mkdir -p "$3"; printf \'{boot}\' > "$3/bootstrap.sh"',
         })
@@ -187,6 +406,13 @@ class GetScript(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn('mount LABEL', log)
         self.assertIn(f'BOOTSTRAP {mount}/Projects/dotfiles/bootstrap.sh', log)
+
+    def test_drive_with_the_wrong_filesystem_is_not_mounted(self):
+        result, log, _, clone = self.run_get(drive=True, drive_repo=False, fstype='ntfs')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('mount LABEL', log)
+        self.assertIn('ntfs', result.stdout + result.stderr)
+        self.assertIn(f'BOOTSTRAP {clone}/bootstrap.sh', log)
 
     def test_no_drive_clones_from_github(self):
         result, log, _, clone = self.run_get(drive=False, drive_repo=False)

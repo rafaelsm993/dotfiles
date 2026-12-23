@@ -126,7 +126,9 @@ class ModelTests(unittest.TestCase):
     def test_existing_run_resume_and_profile_choice_are_explicit(self):
         model = ui.WizardModel(items(), resolve, repo='/repo', profile='desktop',
                                existing_run=True, catalog_loader=lambda profile: items()[:1])
-        self.assertEqual(model.key('ENTER')['action'], 'resume')
+        self.assertIsNone(model.key('ENTER'))  # Resume opens the saved choices on Review
+        self.assertEqual(model.page, len(ui.PAGES) - 1)
+        model.page = model.cursor = 0
         profiles = [row['id'] for row in model.rows()]
         self.assertIn('machine:wsl', profiles)
         model.cursor = profiles.index('machine:wsl')
@@ -155,7 +157,7 @@ class ModelTests(unittest.TestCase):
         self.assertIn('Space', text)
         self.assertIn('Enter', text)
         self.assertIn('Esc', text)
-        self.assertIn('Q', text)
+        self.assertIn('q save/exit', ' '.join(text.split()))
         self.assertIn('projects', text)
 
     def test_failure_and_checkpoint_choices_do_not_execute_commands(self):

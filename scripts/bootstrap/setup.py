@@ -2,6 +2,7 @@
 """Selection catalog for the existing fish bootstrap; commands here are read-only."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,6 +17,52 @@ def _virt():
         return subprocess.run(['systemd-detect-virt', '--vm'], capture_output=True, text=True).stdout.strip()
     except OSError:
         return ''
+
+
+def with_local_bin(path, home):
+    """Installers (herdr, oh-my-posh) drop binaries in ~/.local/bin, which a fresh
+    shell may not have on PATH yet; the wizard's checks must still find them."""
+    local = str(Path(home) / '.local/bin')
+    parts = [p for p in path.split(':') if p]
+    return ':'.join(parts if local in parts else [local] + parts)
+
+
+def _output(argv):
+    try:
+        return subprocess.run(list(argv), capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def drive_report(row, *, by_label=Path('/dev/disk/by-label'), run=_output,
+                 writable=lambda path: os.access(path, os.W_OK)):
+    """(state, sentence) for the FILES drive declared in scripts/apps-drive.conf.
+    Read-only: lsblk/findmnt need no root. States: absent, wrong-fs, unmounted,
+    elsewhere, readonly, ok."""
+    source, mount, fstype, _, apps = row.split('|')[:5]
+    label = source.split('=', 1)[1]
+    device = Path(by_label) / label
+    if not device.exists():
+        return 'absent', f'No {label} drive: apps and projects go to your home folder.'
+    found = run(('lsblk', '-no', 'FSTYPE', str(device))).splitlines()
+    found = found[0].strip() if found else ''
+    if found != fstype:
+        return 'wrong-fs', f'{label} drive is {found or "unformatted"}, expected {fstype}: it will NOT be used.'
+    targets = [line.strip() for line in run(('findmnt', '-no', 'TARGET', '-S', source)).splitlines() if line.strip()]
+    if mount not in targets:
+        if targets:
+            return 'elsewhere', f'{label} drive is mounted at {", ".join(targets)}, not {mount}: unmount it first.'
+        return 'unmounted', f'{label} drive found ({fstype}), not mounted yet: the setup mounts it at {mount}.'
+    if not writable(mount):
+        return 'readonly', f'{label} drive at {mount} is read-only: apps and projects can\'t be installed there.'
+    missing = [name for name in ('Projects', apps, 'Backups') if not Path(mount, name).is_dir()]
+    note = f'; {", ".join(missing)} will be created by the setup' if missing else ''
+    return 'ok', f'{label} drive OK: {fstype} at {mount}, writable{note}.'
+
+
+def drive_report_for(repo):
+    rows = read_rows(Path(repo) / 'scripts/apps-drive.conf')
+    return drive_report(rows[0]) if rows else ('absent', 'No data drive declared.')
 
 
 def detect_machine(version_file=Path('/proc/version'), *, virt=_virt):
@@ -215,6 +262,7 @@ def main(argv=None):
         if args.command in ('wizard', 'resume'):
             if not sys.stdin.isatty() or not sys.stdout.isatty():
                 parser.error('interactive setup requires a terminal; use bootstrap.fish for noninteractive automation')
+            os.environ['PATH'] = with_local_bin(os.environ.get('PATH', ''), Path.home())
             from setup_entry import interactive_setup
             return interactive_setup(ROOT, args.profile, resume=args.command == 'resume', machine=args.machine)
         if args.command in ('status', 'reset'):
@@ -248,6 +296,10 @@ def main(argv=None):
             output.update(repo=str(ROOT), profile=args.profile)
         print(json.dumps(output, indent=2))
         return 0
+    except KeyboardInterrupt:
+        print('\nInterrupted. Progress saved; pick up where you left off with ./bootstrap.sh --resume',
+              file=sys.stderr)
+        return 130
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(str(error), file=sys.stderr)
         return 2

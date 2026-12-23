@@ -16,10 +16,18 @@ URL="${DOTFILES_REPO_URL:-https://github.com/rafaelsm993/dotfiles.git}"
 CLONE="${DOTFILES_CLONE_DIR:-$HOME/Projects/dotfiles}"
 TTY="${DOTFILES_TTY:-/dev/tty}"
 
+FSTYPE="${DOTFILES_DRIVE_FSTYPE:-btrfs}"
+
 if [ -e "$BY_LABEL/$LABEL" ] && ! mountpoint -q "$MOUNT"; then
-    echo "==> Found the $LABEL drive; mounting it at $MOUNT (asks for your sudo password)"
-    sudo mkdir -p "$MOUNT"
-    sudo mount "LABEL=$LABEL" "$MOUNT"
+    found="$(lsblk -no FSTYPE "$BY_LABEL/$LABEL" 2>/dev/null | head -n1)"
+    if [ "$found" != "$FSTYPE" ]; then
+        echo "warn: the $LABEL drive is ${found:-unformatted}, expected $FSTYPE - not using it" >&2
+    else
+        echo "==> Found the $LABEL drive ($FSTYPE); mounting it at $MOUNT (asks for your sudo password)"
+        sudo mkdir -p "$MOUNT"
+        sudo mount "LABEL=$LABEL" "$MOUNT"
+        mountpoint -q "$MOUNT" || { echo "FAIL: $MOUNT is still not mounted" >&2; exit 1; }
+    fi
 fi
 
 if [ -f "$MOUNT/Projects/dotfiles/bootstrap.sh" ]; then

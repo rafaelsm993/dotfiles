@@ -10,7 +10,104 @@ import sys
 
 PAGES = ('Welcome', 'Platform and tools', 'Applications', 'Configurations',
          'Projects', 'Appearance', 'Cleanup and opt-ins', 'Review')
-FOOTER = 'Arrows move | Space toggle | Enter next | Esc back | Q save/exit | Right expand'
+FOOTER = ('j/k move | g/G top/bottom | Ctrl-d/u half page | Space toggle | '
+          'h/l back/next (expand/collapse on groups) | Enter next | Esc back | q save/exit')
+HALF_PAGE = 10
+TOKYO_NIGHT = {'mode': 'tokyo', 'surface': '#1a1b26', 'on_surface': '#c0caf5', 'primary': '#7aa2f7',
+               'secondary': '#bb9af7', 'error': '#f7768e'}
+ROLES = ('surface', 'on_surface', 'primary', 'secondary', 'error')
+# Attributes used by render(); interact() swaps in palette colours when the terminal has them.
+THEME = {'normal': 0, 'selected': curses.A_REVERSE, 'header': curses.A_BOLD, 'footer': curses.A_BOLD}
+
+
+def _hex(value):
+    return isinstance(value, str) and len(value) == 7 and value[0] == '#' and all(
+        c in '0123456789abcdefABCDEF' for c in value[1:])
+
+
+def load_palette(runtime=None, home=None):
+    """Same source order as WezTerm: the published palette, else the live Noctalia
+    export (fresh installs, before the dotfiles exist), else Tokyo Night."""
+    import json
+    import re
+    from pathlib import Path
+    runtime = Path(runtime or os.environ.get('XDG_RUNTIME_DIR') or '/nonexistent')
+    home = Path(home or Path.home())
+    try:
+        data = json.loads((runtime / 'dotfiles-palette.json').read_text())
+        if data.get('mode') in ('noctalia', 'tokyo') and all(_hex(data.get(role)) for role in ROLES):
+            return {key: data[key] for key in ('mode',) + ROLES}
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        live = any(runtime.glob('noctalia-wayland-*'))
+        export = (home / '.config/hypr/noctalia.lua').read_text() if live else ''
+    except OSError:
+        export = ''
+    found = {role: '#' + value.lower() for role, value in
+             re.findall(r'local (\w+) = "rgb\(([0-9a-fA-F]{6})\)"', export)}
+    if all(role in found for role in ROLES):
+        return dict({role: found[role] for role in ROLES}, mode='noctalia')
+    return dict(TOKYO_NIGHT)
+
+
+def xterm256(color):
+    """Nearest xterm-256 index (colour cube or grey ramp) for a #rrggbb colour."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    levels = (0, 95, 135, 175, 215, 255)
+    best = None
+    for index in range(216):
+        cube = (levels[index // 36], levels[index // 6 % 6], levels[index % 6])
+        distance = sum((a - b) ** 2 for a, b in zip(cube, rgb))
+        if best is None or distance < best[0]:
+            best = (distance, 16 + index)
+    for step in range(24):
+        grey = 8 + 10 * step
+        distance = sum((grey - c) ** 2 for c in rgb)
+        if distance < best[0]:
+            best = (distance, 232 + step)
+    return best[1]
+
+
+def _contrast_text(color):
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return '#000000' if 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 else '#ffffff'
+
+
+def apply_palette(screen, palette):
+    """Filled-background selection in the palette's primary colour; plain attributes
+    stay in place on terminals without 256 colours."""
+    try:
+        curses.start_color()
+        if curses.COLORS < 256:
+            return
+        pairs = {'normal': (palette['on_surface'], palette['surface']),
+                 'selected': (_contrast_text(palette['primary']), palette['primary']),
+                 'header': (palette['primary'], palette['surface']),
+                 'footer': (palette['secondary'], palette['surface'])}
+        for number, (name, (fg, bg)) in enumerate(pairs.items(), 1):
+            curses.init_pair(number, xterm256(fg), xterm256(bg))
+            THEME[name] = curses.color_pair(number) | (curses.A_BOLD if name in ('header', 'footer') else 0)
+        screen.bkgd(' ', curses.color_pair(1))
+    except curses.error:
+        pass
+
+
+def menu_key(key, cursor, count):
+    """Small menus: j/k/g/G move; l or Enter accepts the row; q/h/Esc save and exit."""
+    if key in ('j', 'DOWN'):
+        return min(count - 1, cursor + 1), None
+    if key in ('k', 'UP'):
+        return max(0, cursor - 1), None
+    if key == 'g':
+        return 0, None
+    if key == 'G':
+        return count - 1, None
+    if key in ('l', 'ENTER'):
+        return cursor, cursor
+    if key in ('q', 'Q', 'h', 'ESC'):
+        return cursor, 'save'
+    return cursor, None
 MACHINES = {'pc': ('desktop', 'This PC (bare-metal desktop)'),
             'vm': ('desktop', 'Test VM (desktop + SSH from the host + guest tools)'),
             'wsl': ('wsl', 'WSL inside Windows')}
@@ -18,7 +115,8 @@ MACHINES = {'pc': ('desktop', 'This PC (bare-metal desktop)'),
 
 class WizardModel:
     def __init__(self, items, resolver, *, repo, profile, screen_theme='rei',
-                 existing_run=False, catalog_loader=None, machine=None):
+                 existing_run=False, catalog_loader=None, machine=None, drive=None):
+        self.drive = drive or ('unknown', '')
         self.existing_run = existing_run
         self.catalog_loader = catalog_loader
         self.items = list(items)
@@ -156,6 +254,26 @@ class WizardModel:
 
     def key(self, key):
         rows = self.rows()
+        current = rows[self.cursor]['id'] if rows else ''
+        group = current.startswith('group:')
+        if key == 'j':
+            key = 'DOWN'
+        elif key == 'k':
+            key = 'UP'
+        elif key == 'l':
+            key = 'RIGHT' if group and current[6:] not in self.expanded else 'ENTER'
+        elif key == 'h':
+            if group and current[6:] in self.expanded:
+                key = 'LEFT'
+            elif self.page == 0:
+                return None
+            else:
+                key = 'ESC'
+        if key in ('g', 'G', 'CTRL_D', 'CTRL_U'):
+            last = max(0, len(rows) - 1)
+            self.cursor = {'g': 0, 'G': last, 'CTRL_D': min(last, self.cursor + HALF_PAGE),
+                           'CTRL_U': max(0, self.cursor - HALF_PAGE)}[key]
+            return None
         if key in ('q', 'Q'):
             return self.decision('save')
         if key == 'ESC':
@@ -177,7 +295,8 @@ class WizardModel:
                 self.toggle(identifier)
         elif key == 'ENTER':
             if self.page == 0 and rows and rows[self.cursor]['id'] == 'action:resume':
-                return self.decision('resume')
+                self.page, self.cursor = len(PAGES) - 1, 0  # saved choices, ready to Start
+                return None
             if self.page == 0 and rows and rows[self.cursor]['id'].startswith(('profile:', 'machine:')):
                 self.toggle(rows[self.cursor]['id'])
                 return None
@@ -204,12 +323,15 @@ def render(screen, model):
                 screen.addnstr(y, 0, text, width - 1, attr)
             except curses.error:
                 pass  # Terminal can shrink between size query and draw.
-    write(0, f'{model.page + 1}/{len(PAGES)} {PAGES[model.page]} - {model.profile} ({model.machine})', curses.A_BOLD)
+    write(0, f'{model.page + 1}/{len(PAGES)} {PAGES[model.page]} - {model.profile} ({model.machine})', THEME['header'])
     context = (model.repo + ' | Enter on a machine picks it; Enter on New setup continues') if model.page == 0 else (
         'Existing preset is preserved unless changed; only Rei provides animated locking.' if model.page == 5 else
         'Defaults are not removal consent. Personal files are never cleanup targets.' if model.page == 6 else
         'Manual auth/session checkpoints; resume with ./bootstrap.sh --resume' if model.page == 7 else '')
     write(1, context)
+    if model.page == 0 and model.drive[1]:
+        warn = model.drive[0] in ('wrong-fs', 'elsewhere', 'readonly')
+        write(2, ('! ' if warn else '') + model.drive[1], THEME['header'] if warn else THEME['footer'])
     rows = model.rows()
     footer_lines = textwrap.wrap(FOOTER, max(1, width - 1))
     footer_top = max(4, height - len(footer_lines))
@@ -217,7 +339,7 @@ def render(screen, model):
     entries = []
     focus_start = 0
     for index, item in enumerate(rows):
-        attr = curses.A_REVERSE if model.is_selected(item['id']) else 0
+        attr = THEME['selected'] if model.is_selected(item['id']) else THEME['normal']
         if index == model.cursor:
             focus_start = len(entries)
             attr |= curses.A_BOLD | curses.A_UNDERLINE
@@ -231,7 +353,7 @@ def render(screen, model):
         message = model.explanation(rows[model.cursor]['id']) or message
     write(footer_top - 1, message)
     for y, line in enumerate(footer_lines, footer_top):
-        write(y, line, curses.A_BOLD)
+        write(y, line, THEME['footer'])
     screen.refresh()
 
 
@@ -240,6 +362,7 @@ class UIUnavailable(ValueError):
 
 
 def interact(screen, model):
+    apply_palette(screen, load_palette())
     screen.keypad(True)
     curses.set_escdelay(25)
     try:
@@ -249,7 +372,7 @@ def interact(screen, model):
     keys = {curses.KEY_UP: 'UP', curses.KEY_DOWN: 'DOWN',
             curses.KEY_RIGHT: 'RIGHT', curses.KEY_LEFT: 'LEFT',
             curses.KEY_ENTER: 'ENTER', '\n': 'ENTER', '\r': 'ENTER',
-            '\x1b': 'ESC', ' ': 'SPACE'}
+            '\x1b': 'ESC', ' ': 'SPACE', '\x04': 'CTRL_D', '\x15': 'CTRL_U'}
     while True:
         render(screen, model)
         try:
@@ -264,30 +387,30 @@ def interact(screen, model):
 
 
 def _action_menu(screen, title, options):
+    apply_palette(screen, load_palette())
     screen.keypad(True)
     cursor = 0
     while True:
         height, width = screen.getmaxyx()
         screen.erase()
         lines = textwrap.wrap(title, max(1, width - 1))
-        for y, text in enumerate(lines + [label for _, label in options] + ['Arrows choose | Enter accept | Q save/exit']):
+        for y, text in enumerate(lines + [label for _, label in options] + ['j/k choose | l/Enter accept | q save/exit']):
             if y >= height:
                 break
-            attr = curses.A_REVERSE | curses.A_BOLD if y == len(lines) + cursor else 0
+            attr = THEME['selected'] | curses.A_BOLD if y == len(lines) + cursor else THEME['normal']
             try:
                 screen.addnstr(y, 0, text, max(0, width - 1), attr)
             except curses.error:
                 pass
         screen.refresh()
         key = screen.get_wch()
-        if key in ('q', 'Q', '\x1b'):
+        names = {curses.KEY_DOWN: 'DOWN', curses.KEY_UP: 'UP', curses.KEY_ENTER: 'ENTER',
+                 '\n': 'ENTER', '\r': 'ENTER', '\x1b': 'ESC'}
+        cursor, choice = menu_key(names.get(key, key), cursor, len(options))
+        if choice == 'save':
             return 'save'
-        if key == curses.KEY_DOWN:
-            cursor = min(len(options) - 1, cursor + 1)
-        elif key == curses.KEY_UP:
-            cursor = max(0, cursor - 1)
-        elif key in ('\n', '\r', curses.KEY_ENTER):
-            return options[cursor][0]
+        if choice is not None:
+            return options[choice][0]
 
 
 def failure_action(task_id):

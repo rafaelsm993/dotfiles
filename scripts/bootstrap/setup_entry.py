@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 import tempfile
 
-from setup import catalog, export_selection, resolve
+from setup import catalog, drive_report_for, export_selection, resolve
 from setup_state import Journal, Runner, StateError, new_state, terminal_backend
-from setup_ui import WizardModel, checkpoint_action, failure_action, run_wizard
+from setup_ui import PAGES, WizardModel, checkpoint_action, failure_action, run_wizard
 
 
 def installed_screen_theme(path=Path('/etc/sddm.conf.d/90-dotfiles-screen-theme.conf')):
@@ -30,7 +30,12 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
         saved = journal.load(repo)
         if resume and saved is None:
             raise StateError('No saved setup; run ./bootstrap.sh to choose your installation.')
-        run_saved = resume
+        if resume:
+            # Reopen the saved choices on the Review page; nothing runs until Start.
+            profile = saved['profile']
+            machine = 'vm' if 'feature:vmguest' in saved['selection'] else ('wsl' if profile == 'wsl' else 'pc')
+        review = resume
+        run_saved = False
         while True:
             if not run_saved:
                 items = catalog(repo, profile)
@@ -38,10 +43,13 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                                     screen_theme=installed_screen_theme(),
                                     existing_run=saved is not None,
                                     catalog_loader=lambda chosen: catalog(repo, chosen),
-                                    machine=machine)
+                                    machine=machine, drive=drive_report_for(repo))
                 if saved is not None and saved['profile'] == profile:
                     model.choices = {item['id']: item['id'] in saved['selection'] for item in items}
                     model.screen_theme = saved['screen_theme']
+                    model.cleanup_confirmed = saved.get('cleanup_confirmed', False)
+                if review:
+                    model.page, review = len(PAGES) - 1, False
                 decision = wizard(model)
                 machine = decision.get('machine', machine)
                 if decision['action'] == 'resume':
@@ -60,7 +68,10 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                         print('Choices saved. Resume manually with ./bootstrap.sh --resume')
                         return 0
             run_saved = True
-            code = executor(repo, journal, saved)
+            try:
+                code = executor(repo, journal, saved)
+            except KeyboardInterrupt:
+                code = 130  # Ctrl+C between steps; the journal already holds the progress
             if code == 0:
                 print('Selected setup verified. No session transition was performed.')
                 return 0
@@ -82,7 +93,8 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
                 }[code]
                 if checkpoint(message) == 'continue':
                     continue
-            print('Progress saved. Resume manually with ./bootstrap.sh --resume')
+            print(('Interrupted. ' if code == 130 else '') +
+                  'Progress saved. Resume manually with ./bootstrap.sh --resume')
             return code
 
 

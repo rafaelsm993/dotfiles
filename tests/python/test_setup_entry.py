@@ -52,7 +52,7 @@ class Entry(unittest.TestCase):
                 self.assertFalse(saved['cleanup_confirmed'])
                 self.assertEqual(saved['tasks'], {})
 
-    def test_resume_uses_saved_profile_without_opening_new_wizard(self):
+    def test_resume_reopens_saved_profile_on_review_before_running(self):
         entry = importlib.import_module('setup_entry')
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {'XDG_STATE_HOME': directory}):
@@ -64,9 +64,11 @@ class Entry(unittest.TestCase):
                     self.assertEqual(saved['profile'], 'wsl')
                     self.assertTrue(locked._locked)
                     return 0
+                def wizard(model):
+                    self.assertEqual((model.profile, model.page), ('wsl', len(entry.PAGES) - 1))
+                    return model.decision('start')
                 self.assertEqual(entry.interactive_setup(ROOT, 'desktop', resume=True,
-                                                        wizard=lambda model: self.fail('unexpected wizard'),
-                                                        executor=execute), 0)
+                                                        wizard=wizard, executor=execute), 0)
 
     def test_failed_action_retries_only_after_explicit_choice(self):
         entry = importlib.import_module('setup_entry')
