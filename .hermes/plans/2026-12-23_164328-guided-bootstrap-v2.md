@@ -657,6 +657,12 @@ Run from GitHub only (`get.sh` one-liner), after the user pushes. Scenarios, eac
 
 Record all timings against Wave 0.
 
+**Wave 6 decisions (user, 2026-12-23):**
+- Timings come from the new commit's per-step logs (`logs/<step>.log` birth time to last write); no baseline run
+  of ddb5a0e.
+- The agent may shut down the VM and revert it to `fresh-ssh` itself. `fresh-install` (no SSH) isn't used:
+  scenario 6 runs on `fresh-ssh` with the FILES disk detached (`--config`, VM off) and reattached afterwards.
+
 ## Risks and trade-offs
 
 - **Python becomes required before fish runs the order.** It's already required by the wizard. Wave 1 Step 4
