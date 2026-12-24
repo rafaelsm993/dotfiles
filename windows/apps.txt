@@ -1,0 +1,9 @@
+# winget IDs installed at the first sign-in (winget search <name> to find more).
+wez.wezterm
+DEVCOM.JetBrainsMonoNerdFont
+Vivaldi.Vivaldi
+Bitwarden.Bitwarden
+Obsidian.Obsidian
+Discord.Discord
+Spotify.Spotify
+Valve.Steam

@@ -8,6 +8,34 @@ Total time: ~15–25 minutes, most of it package downloads.
 
 ---
 
+## Fastest: unattended or one command
+
+**New PC (or a reinstall):** build a Windows 11 ISO that installs with no questions. It removes the
+preinstalled junk, gives Windows the Windows 10 feel, installs the apps in `windows/apps.txt`, then
+installs Arch WSL and starts the dotfiles setup in WezTerm. On a Linux machine with `7z`, `xorriso`
+and `wimlib` (`sudo pacman -S --needed 7zip xorriso wimlib`):
+
+```sh
+python3 windows/build_unattend.py --user <you> --target pc --out <dir> --merge <Win11.iso>
+```
+
+It asks for the Windows password, then writes `<dir>/autounattend.xml` and `<dir>/win11-unattended.iso`
+(both readable only by you, because they hold that password). Put the ISO on a USB stick with Ventoy (copy
+the file) or Rufus ("Write in ISO Image mode"). The `pc` target still asks which disk to install on;
+`--target vm` wipes disk 0 without asking and is meant for VMs only (see [WIN11-VM.md](WIN11-VM.md)).
+
+**Windows 11 already installed:** in PowerShell as administrator:
+
+```powershell
+irm https://raw.githubusercontent.com/rafaelsm993/dotfiles/main/windows/install-wsl.ps1 | iex
+```
+
+This installs Arch WSL, creates your Linux user (it asks for the Linux password), then runs `get.sh`.
+
+The manual steps below remain the fallback, and explain what both paths do.
+
+---
+
 ## Step 1 — Install the Arch WSL distro (Windows)
 
 Open **PowerShell as Administrator**:

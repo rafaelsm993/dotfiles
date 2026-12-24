@@ -5,13 +5,14 @@
 #   sudo fish tests/vm-snap.fish revert NAME   power off, restore XML + disks + NVRAM (VM stays off)
 #   sudo fish tests/vm-snap.fish list
 #   sudo fish tests/vm-snap.fish delete NAME
-#   sudo fish tests/vm-snap.fish export        domain XML + NVRAM next to the disks (<VMs>/<dom>.xml),
+#   sudo fish tests/vm-snap.fish export        domain XML + NVRAM next to the disks (<VMs>/<dom>/<dom>.xml),
 #                                              so the bootstrap re-registers the VM after a reinstall
 # VM_DOMAIN overrides the domain (default: cachyos).
 
 set -g dom cachyos
 set -q VM_DOMAIN; and set dom $VM_DOMAIN
-set -g store /mnt/FILES/VMs/snapshots/$dom
+set -g vmdir /mnt/FILES/VMs/$dom
+set -g store $vmdir/snapshots
 
 function v
     virsh -q -c qemu:///system $argv
@@ -104,12 +105,10 @@ switch "$cmd"
     case export
         # The disks already live on the drive; save what libvirt keeps on the
         # OS partition. Shut the VM down first for a consistent NVRAM copy.
-        set -l vms (path dirname $store)/..
-        set vms (path resolve $vms)
-        v dumpxml --inactive $dom >$vms/$dom.xml
-        cp (nvram) $vms/{$dom}_VARS.fd
-        chown --reference=$vms $vms/$dom.xml $vms/{$dom}_VARS.fd
-        echo "exported $vms/$dom.xml and $vms/"$dom"_VARS.fd"
+        v dumpxml --inactive $dom >$vmdir/$dom.xml
+        cp (nvram) $vmdir/{$dom}_VARS.fd
+        chown --reference=$vmdir $vmdir/$dom.xml $vmdir/{$dom}_VARS.fd
+        echo "exported $vmdir/$dom.xml and $vmdir/"$dom"_VARS.fd"
     case '*'
         die "usage: vm-snap.fish save|revert|delete NAME, or vm-snap.fish list|export"
 end

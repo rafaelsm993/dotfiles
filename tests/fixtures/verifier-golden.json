@@ -1263,6 +1263,12 @@
      "pacman",
      "-Q",
      "--",
+     "swtpm"
+    ],
+    [
+     "pacman",
+     "-Q",
+     "--",
      "tree"
     ],
     [
@@ -1473,6 +1479,7 @@
     "package:pacman:slurp",
     "package:pacman:stow",
     "package:pacman:swash",
+    "package:pacman:swtpm",
     "package:pacman:tree",
     "package:pacman:tree-sitter-cli",
     "package:pacman:ttf-fantasque-nerd",
@@ -2397,6 +2404,7 @@
     "package:pacman:slurp",
     "package:pacman:stow",
     "package:pacman:swash",
+    "package:pacman:swtpm",
     "package:pacman:tree",
     "package:pacman:tree-sitter-cli",
     "package:pacman:ttf-fantasque-nerd",

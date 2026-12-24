@@ -540,3 +540,28 @@ function test_screen_theme_cli_validates_before_actions
     set -l out (_boot --profile desktop --only login --screen-theme rei --dry-run)
     assert_contains 'rei' $out
 end
+
+function test_services_registers_vms_from_their_own_folders
+    set -l scratch (mktemp -d)
+    mkdir -p $scratch/home $scratch/bin $scratch/repo $scratch/drive/VMs/win11 $scratch/drive/VMs/cachyos/snapshots/old
+    cp $REPO_ROOT/bootstrap.fish $scratch/repo/
+    touch $scratch/repo/.stowrc
+    cp -r $REPO_ROOT/scripts $scratch/repo/
+    printf 'LABEL=FILES|%s|btrfs|defaults|Apps\n' $scratch/drive >$scratch/repo/scripts/apps-drive.conf
+    printf '<domain><name>win11</name></domain>\n' >$scratch/drive/VMs/win11/win11.xml
+    printf '<domain><name>legacy</name></domain>\n' >$scratch/drive/VMs/legacy.xml
+    # A save state's copy must never be registered as a VM.
+    printf '<domain><name>stale</name></domain>\n' >$scratch/drive/VMs/cachyos/snapshots/old/domain.xml
+    printf '%s\n' '#!/bin/sh' 'exit 0' >$scratch/bin/mountpoint
+    printf '%s\n' '#!/bin/sh' 'exit 1' >$scratch/bin/sudo
+    chmod +x $scratch/bin/mountpoint $scratch/bin/sudo
+    set -l out (env HOME=$scratch/home PATH=(string join : $scratch/bin $PATH) \
+        fish $scratch/repo/bootstrap.fish --dry-run --profile desktop --only services 2>&1 | string replace -a $scratch S)
+    rm -rf -- $scratch
+    assert_contains "would define VM 'win11' from S/drive/VMs/win11/win11.xml" $out; or return 1
+    assert_contains "would define VM 'legacy' from S/drive/VMs/legacy.xml" $out; or return 1
+    if string match -q -- "*'stale'*" $out
+        echo '    a save-state copy was offered as a VM'
+        return 1
+    end
+end

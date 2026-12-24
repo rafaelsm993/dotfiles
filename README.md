@@ -211,7 +211,7 @@ kernel and picks the phases, package lists and stow packages.
 | `omp` | both | installs oh-my-posh into `~/.local/bin` |
 | `herdr` | both | installs herdr into `~/.local/bin`, agent integrations (claude/copilot/codex if present), the herdr agent skill |
 | `rust` | desktop | `rustup default stable` |
-| `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), installs AULA/Rapoo WebHID udev rules, re-registers VMs exported to `/mnt/FILES/VMs/*.xml` |
+| `services` | desktop | libvirt sockets, `libvirt`/`docker` groups, the `default` VM network (+ ufw rules), installs AULA/Rapoo WebHID udev rules, re-registers VMs exported to `/mnt/FILES/VMs/<name>/<name>.xml` |
 | `vmguest` | desktop, opt-in (wizard preselects it inside a VM) | openssh + qemu-guest-agent + spice-vdagent, enables sshd, ufw allows SSH from the VM host only, prints the host-key fingerprint |
 | `desktop` | desktop | gsettings theme/cursor, X11 cursor fallback, WezTerm as KDE terminal, default apps (`scripts/mimeapps-desktop.txt`) |
 | `obs` | desktop | OBS instant replay: 20 s replay buffer, VAAPI encoder, `Recording …`/`Instant Replay …` names, password websocket limited to this PC by ufw (`docs/OBS-INSTANT-REPLAY.md`) |
@@ -255,7 +255,7 @@ Every phase is **idempotent** — running it twice is safe and mostly a no-op.
 - Authenticate Salesforce orgs (`sf org login web`)
 - Set your git identity (`user.email`)
 - Generate SSH keys or log into GitHub
-- Install Windows-side apps (WezTerm, Neovim for Windows, Nerd Fonts)
+- Install Windows-side apps (WezTerm, Neovim for Windows, Nerd Fonts); the unattended Windows install (`windows/`, see [docs/FRESH-INSTALL.md](docs/FRESH-INSTALL.md)) already does WezTerm and the Nerd Font
 - Copy `wezterm.lua` to Windows (see [WezTerm + Herdr on Windows/WSL](#wezterm--herdr-on-windowswsl))
 - Install the Hermes herdr integration (it needs your Hermes profile name)
 
@@ -276,6 +276,7 @@ Edit these rather than the script:
 | `scripts/apps-drive.conf` | `device\|mount point\|fstype\|options\|apps subdir` of the FILES drive |
 | `scripts/mimeapps-desktop.txt` | `desktop-file\|mime types` defaults |
 | `scripts/sf-plugins.txt` | Salesforce CLI plugins |
+| `windows/apps.txt`, `windows/remove-appx.txt` | Windows 11 unattended install: winget apps installed at first sign-in, and the preinstalled Store apps removed (see [docs/FRESH-INSTALL.md](docs/FRESH-INSTALL.md)) |
 | `scripts/projects.txt` | `dir\|owner/repo\|mise tools\|prep command\|worktrees` for the projects phase |
 | `scripts/npm-globals.txt` | global npm packages |
 | `scripts/wsl.conf.template` | `/etc/wsl.conf`, `__USER__` is substituted |
@@ -300,7 +301,7 @@ sudo fish tests/vm-snap.fish list
 sudo fish tests/vm-snap.fish save NAME      # shuts the VM down, snapshots every disk + NVRAM + XML
 sudo fish tests/vm-snap.fish revert NAME    # VM stays off afterwards
 sudo fish tests/vm-snap.fish delete NAME
-sudo fish tests/vm-snap.fish export        # XML + NVRAM to /mnt/FILES/VMs, so a reinstall re-registers the VM
+sudo fish tests/vm-snap.fish export        # XML + NVRAM to /mnt/FILES/VMs/<name>/, so a reinstall re-registers the VM
 ```
 
 ---

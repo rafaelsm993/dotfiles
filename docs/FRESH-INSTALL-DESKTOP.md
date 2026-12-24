@@ -232,7 +232,7 @@ receiver (`0c45:fefe`) and the Rapoo receiver (`24ae:1413`). Replug the receiver
 already connected when the rules were installed. Approve the device in the browser picker.
 
 **VMs:** if the old install ran `sudo fish tests/vm-snap.fish export`, the `services` phase re-registers the
-VM from `/mnt/FILES/VMs/<name>.xml` (disks and snapshots are already on the drive). Start it in virt-manager.
+VM from `/mnt/FILES/VMs/<name>/<name>.xml` (disks and snapshots are already on the drive). Start it in virt-manager.
 
 ---
 

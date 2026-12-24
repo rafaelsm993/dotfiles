@@ -1,0 +1,57 @@
+# First sign-in after the unattended install: per-user tweaks (Windows 10 feel), your apps, then Arch WSL.
+# Log: C:\Windows\Setup\Scripts\first-logon.log
+$dir = 'C:\Windows\Setup\Scripts'
+Start-Transcript -Path "$dir\first-logon.log" -Append
+function Set-Value($path, $name, $value, $type = 'DWord') {
+    # Only create a missing key: New-Item -Force on an existing key recreates it empty.
+    if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
+    New-ItemProperty -LiteralPath $path -Name $name -Value $value -PropertyType $type -Force | Out-Null
+}
+$advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+$content = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+
+# Standard cleanup
+Set-Value 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' 1   # no web results in Start
+Set-Value $advanced 'Start_IrisRecommendations' 0                                                # no tips/ads in Start
+Set-Value $advanced 'ShowCopilotButton' 0
+Set-Value $content 'SubscribedContent-338388Enabled' 0                                           # Start suggestions
+Set-Value $content 'SubscribedContent-338389Enabled' 0                                           # tips and tricks
+Set-Value $content 'SystemPaneSuggestionsEnabled' 0
+
+# Windows 10 feel: the full right-click menu (no "Show more options"), Start and taskbar on the left
+reg.exe add 'HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32' /f /ve | Out-Null
+Set-Value $advanced 'TaskbarAl' 0
+# Explorer: file extensions and hidden files visible, opens to This PC
+Set-Value $advanced 'HideFileExt' 0
+Set-Value $advanced 'Hidden' 1
+Set-Value $advanced 'LaunchTo' 1
+# Gaming: raw mouse (no "Enhance pointer precision"), 5x Shift does nothing, no background recording
+Set-Value 'HKCU:\Control Panel\Mouse' 'MouseSpeed' '0' 'String'
+Set-Value 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' '0' 'String'
+Set-Value 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' '0' 'String'
+Set-Value 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' '506' 'String'
+Set-Value 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' 0
+Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'AppCaptureEnabled' 0
+# No nags: lock-screen tips, "welcome" pages after updates, "finish setting up your PC"
+Set-Value $content 'RotatingLockScreenOverlayEnabled' 0
+Set-Value $content 'SubscribedContent-338387Enabled' 0
+Set-Value $content 'SubscribedContent-310093Enabled' 0
+Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement' 'ScoobeSystemSettingEnabled' 0
+
+# App Installer registers winget in the background on a fresh install: wait up to 5 minutes.
+for ($i = 0; $i -lt 60 -and -not (Get-Command winget.exe -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 5 }
+if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+    Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe
+}
+winget.exe source update --disable-interactivity
+$apps = Get-Content "$dir\apps.txt" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }
+foreach ($id in $apps) {
+    winget.exe install --id $id --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+    if ($LASTEXITCODE -ne 0) { Write-Warning "winget could not install $id (exit $LASTEXITCODE): run 'winget install --id $id' later" }
+}
+winget.exe uninstall --id Microsoft.OneDrive --exact --silent --disable-interactivity
+Stop-Process -Name explorer -Force   # Explorer restarts with the new menu/Start/taskbar settings
+
+& "$dir\install-wsl.ps1"
+Stop-Transcript
+Read-Host 'Windows is ready. Press Enter to close this window'

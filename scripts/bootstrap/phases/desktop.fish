@@ -98,11 +98,12 @@ function phase_services
     end
 
     # VMs whose disks live on the FILES drive survive a reinstall. Re-register
-    # the ones `tests/vm-snap.fish export` saved as <drive>/VMs/<name>.xml
-    # (+ <name>_VARS.fd, the UEFI variables).
+    # the ones `tests/vm-snap.fish export` saved as <drive>/VMs/<name>/<name>.xml
+    # (older exports: <drive>/VMs/<name>.xml), each with <name>_VARS.fd next to it.
     set -l mnt (drive_mount)
     test -n "$mnt"; or return 0
-    for xml in (path filter -f $mnt/VMs/*.xml)
+    for xml in $mnt/VMs/*.xml $mnt/VMs/*/*.xml
+        test -f $xml; or continue
         set -l name (domain_xml_field $xml name)
         if test $DOTFILES_DRY_RUN -eq 1; and not sudo -n true 2>/dev/null
             log_info "would define VM '$name' from $xml if missing"

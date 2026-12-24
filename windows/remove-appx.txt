@@ -1,0 +1,18 @@
+# Provisioned Store apps removed for every new user (Get-AppxProvisionedPackage -Online | Select DisplayName).
+# Kept on purpose: Store, App Installer (winget), Terminal, Security, Photos, Notepad, Paint, Xbox apps.
+Clipchamp.Clipchamp
+Microsoft.BingNews
+Microsoft.BingSearch
+Microsoft.BingWeather
+Microsoft.Copilot
+Microsoft.GetHelp
+Microsoft.MicrosoftOfficeHub
+Microsoft.MicrosoftSolitaireCollection
+Microsoft.OutlookForWindows
+Microsoft.PowerAutomateDesktop
+Microsoft.Todos
+Microsoft.Windows.DevHome
+Microsoft.WindowsFeedbackHub
+Microsoft.YourPhone
+MicrosoftCorporationII.QuickAssist
+MSTeams
