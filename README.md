@@ -53,10 +53,23 @@ Then run the bootstrap as your normal user (not root):
 ./bootstrap.sh --profile desktop
 ```
 
-The `git` phase restores your separate GitHub SSH key from
-`/mnt/FILES/Backups/ssh/id_ed25519_github` and `.pub`, installs GitHub's published
-server keys, enables the user SSH agent and sends GitHub pushes over SSH.
-No `gh auth login`, device code or browser sign-in is needed for Git operations.
+After the system steps, the setup guides you through three steps, one screen each
+(Step 1 of 3, Next / Skip; a skipped one comes back with `./bootstrap.sh --resume`):
+
+1. **GitHub key and git identity.** Restores `id_ed25519_github` from
+   `/mnt/FILES/Backups/ssh`; without one, it imports a key from any path (a USB stick)
+   or creates a new one, shows the `.pub` to add at <https://github.com/settings/ssh/new>,
+   and keeps a copy in `Backups/ssh`. It then checks the key with `ssh -T git@github.com`
+   and asks your git name and email when unset.
+2. **Your GitHub repositories.** Clones the repos you picked before (remembered in
+   `/mnt/FILES/Projects/.dotfiles-repos.txt`) over SSH. Add more by name, or list them all
+   (only the list signs GitHub CLI in, because GitHub doesn't list private repos over SSH).
+3. **Hermes Agent.** Restores the newest backup in `/mnt/FILES/Backups/hermes` (shown with
+   its date), a zip you point to, or runs a fresh `hermes setup`; then asks which profile
+   plain `hermes` opens.
+
+The guided steps only start when every system step is done. Git never needs a token:
+clones and pushes go over the SSH key.
 
 The `git` phase asks for the key's passphrase once and keeps it in the login keyring
 (unlocked by your login password), so the key loads automatically at every login and git

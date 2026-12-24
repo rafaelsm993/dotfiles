@@ -702,7 +702,37 @@ Record all timings against Wave 0.
     repo path in the journal, then replaces the old folder with a link to the new one. If a copy is already
     on the drive, it stays put.
 - **Not checked:** `gh auth status` said the token was invalid after the reboot.
-- Gate after all fixes: fish `# pass 53`, Python `Ran 516 … OK (skipped=1)`.
+- **Second VM run (788dd50), findings and fixes:**
+  - The stow check still expected Noctalia's two files as links, so stow failed on every run.
+    `setup_tasks._payload` now skips `undo.APP_OWNED`. Checked on the VM: no other stow link is wrong.
+  - The move to FILES ran after that failed run. It now runs only when the run ends with code 0.
+  - All later steps re-ran (input-changed): every step lists `lib.fish`/`setup_tasks.py` as an input,
+    so a code update re-runs them once. That is by design.
+- **Guided sequence (user decisions):** same run, after the system steps, one screen each; GitHub key +
+  identity, repos, Hermes; only when every system step is done; clone the repos picked before over SSH.
+  - `guided = true` in modules.toml (git, repos, hermes; all `interactive`). `Runner` asks
+    `backend.offer(task, position, guided)`. Skip leaves the step `pending` with error `skipped`, and steps
+    that depend on it are skipped too. `verify` no longer depends on the guided steps. `projects` now
+    comes before `git` (it depends on `mise` only).
+  - `StepLog.offer`: the first one prints "System setup finished. Now, one at a time: 1. … 2. … 3. …".
+    Each step shows "Step i of 3: title. why" with Next / Skip; q stops the run (resume).
+  - The run's end lists "Skipped for now: …" and a short "Left for you" list. Wizard steps run with
+    `DOTFILES_WIZARD=1`, so they no longer print the other phases' skip lines or "Next steps" after
+    every step.
+  - Fish menus: `ask_choice`/`ask_text` in lib.fish (`DOTFILES_ANSWER_<id>` answers them; `quit` = q).
+    `menu.py` draws on /dev/tty. Checked in a real pty: j+Enter → `b`, q → 130, typed text read.
+  - git: menu import / create / skip. Create runs `ssh-keygen -t ed25519 -C <email>`, shows the `.pub`,
+    copies it with wl-copy, opens github.com/settings/ssh/new, waits for Enter, then backs it up.
+    `github_ssh_check` runs `ssh -T` with Retry (live on this PC: "you are rafaelsm993"). Name and
+    email are asked when unset.
+  - repos (`github_repos.run`): key and `ssh -T` user first; clones the remembered picks with
+    `git clone git@github.com:…`. Menu: Done / by name / list (gh sign-in only here, `--skip-ssh-key`).
+    Picks are saved even when closing with q.
+  - hermes: shows the newest zip with its date. Restore / another zip / fresh `hermes setup`, then
+    `hermes profile use <pick>`. Without a terminal it keeps the old default (newest zip).
+  - `docs/VM-TESTING.md`: HOST/VM command list (reset, backups to the test disk, Hermes backup with
+    `--routines-paused`).
+- Gate after all fixes: fish `# pass 61`, Python `Ran 527 … OK (skipped=1)`.
 - **Next:** the user commits and pushes; revert the VM to `fresh-ssh` and run the scenarios again.
 
 ## Risks and trade-offs

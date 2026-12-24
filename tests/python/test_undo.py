@@ -333,6 +333,12 @@ class AppOwnedFiles(unittest.TestCase):
         self.assertNotIn('.local/state/noctalia/state.toml', files)
         self.assertIn('.config/noctalia/config.toml', files)
 
+    def test_stow_check_accepts_noctalia_owning_its_settings(self):
+        import setup_tasks
+        rels = {str(rel) for _, rel in setup_tasks._payload(ROOT, ['desktop/noctalia'])}
+        self.assertNotIn('.local/state/noctalia/settings.toml', rels)
+        self.assertIn('.config/noctalia/config.toml', rels)
+
     def test_fish_and_python_skip_the_same_files(self):
         lib = (ROOT / 'scripts/lib.fish').read_text()
         self.assertIn(undo.APP_OWNED.pattern, lib)

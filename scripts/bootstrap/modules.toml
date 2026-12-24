@@ -15,6 +15,8 @@
 #             folder ("@stow" = the stowed links)
 #   undo_note what undo does NOT revert, shown on the undo screen
 #   interactive  needs the real terminal (a curses picker, a sign-in): runs without a log
+#   guided    after the system steps, one screen each (Step i of N, Next / Skip); runs
+#             only when every system step is done; Skip leaves it for --resume
 #   reboot    what only takes effect after a reboot; when the step ran, the end of the
 #             run asks "Reboot now?" (and continues at the next login if steps are left)
 #   verify    commands that must all exit 0 for the step to count as done;
@@ -262,9 +264,21 @@ profiles = ["desktop", "wsl"]
 system = true
 
 [[step]]
+id = "projects"
+title = "Public projects"
+why = "Clones the public repos listed in scripts/projects.txt; no GitHub account needed."
+backend = "projects"
+profiles = ["desktop"]
+opt_in = true
+depends = ["mise"]
+inputs = ["scripts/apps-drive.conf"]
+
+[[step]]
 id = "git"
-title = "Git setup"
-why = "Sets up git (identity, signing) and restores your GitHub SSH key from the FILES drive when present."
+title = "GitHub key and git identity"
+guided = true
+interactive = true
+why = "Your GitHub SSH key (restored from the FILES drive, imported from a file, or created and added on GitHub), checked with ssh -T; then your git name and email."
 backend = "shell"
 profiles = ["desktop", "wsl"]
 rerun = true
@@ -276,20 +290,11 @@ verify = [
 ]
 
 [[step]]
-id = "projects"
-title = "Public projects"
-why = "Clones the public repos listed in scripts/projects.txt; no GitHub account needed."
-backend = "projects"
-profiles = ["desktop"]
-opt_in = true
-depends = ["git", "mise"]
-inputs = ["scripts/apps-drive.conf"]
-
-[[step]]
 id = "repos"
 title = "Your GitHub repositories"
+guided = true
 interactive = true
-why = "Sign in to GitHub, then pick which of your own repos (private ones too) to clone."
+why = "Clones the repos you picked before over your SSH key; add more by name, or list them all (GitHub CLI sign-in only for the list)."
 backend = "projects"
 profiles = ["desktop", "wsl"]
 owner = "feature:repos"
@@ -300,7 +305,9 @@ inputs = ["scripts/bootstrap/github_repos.py", "scripts/projects.txt", "scripts/
 [[step]]
 id = "hermes"
 title = "Hermes Agent"
-why = "Installs Hermes and restores the newest backup from the FILES drive; never overwrites existing data."
+guided = true
+interactive = true
+why = "Installs Hermes, then restores the newest backup on the FILES drive, a zip you point to, or runs a fresh hermes setup; then picks the default profile."
 backend = "hermes"
 profiles = ["desktop"]
 owner = "feature:hermes"

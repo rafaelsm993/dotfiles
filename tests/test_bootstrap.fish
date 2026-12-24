@@ -188,6 +188,64 @@ function test_hermes_import_targets_root_profile
     assert_contains 'would run: hermes config set display.interface cli' $out
 end
 
+# Scratch repo + FILES drive with one Hermes backup; runs the hermes phase with answers.
+function _hermes_guided
+    set -l scratch (mktemp -d)
+    mkdir -p $scratch/home $scratch/bin $scratch/repo/scripts $scratch/drive/Backups/hermes
+    cp $REPO_ROOT/bootstrap.fish $scratch/repo/
+    touch $scratch/repo/.stowrc
+    cp -r $REPO_ROOT/scripts/lib.fish $REPO_ROOT/scripts/bootstrap $scratch/repo/scripts/
+    printf 'LABEL=FILES|%s|btrfs|defaults|Apps\n' $scratch/drive >$scratch/repo/scripts/apps-drive.conf
+    touch $scratch/drive/Backups/hermes/hermes-backup-20261211-195510.zip
+    mkdir -p $scratch/home/.hermes/profiles/trismegistus $scratch/home/.hermes/profiles/work
+    printf '%s\n' '#!/bin/sh' 'exit 0' >$scratch/bin/mountpoint
+    chmod +x $scratch/bin/mountpoint
+    env HOME=$scratch/home PATH=(string join : $scratch/bin $PATH) $argv fish $scratch/repo/bootstrap.fish --dry-run --profile desktop --only hermes 2>&1 | string replace -a $scratch S
+    rm -rf -- $scratch
+end
+
+function test_hermes_shows_the_newest_backup_with_its_date_and_restores_it
+    set -l out (_hermes_guided DOTFILES_ANSWER_hermes_source=restore DOTFILES_ANSWER_hermes_profile=trismegistus)
+    assert_contains 'hermes-backup-20261211-195510.zip (2026-12-11 19:55)' $out; or return 1
+    assert_contains 'hermes -p default import --force S/drive/Backups/hermes/hermes-backup-20261211-195510.zip' $out; or return 1
+    assert_contains 'would run: hermes profile use trismegistus' $out
+end
+
+function test_hermes_can_restore_a_zip_from_any_path
+    set -l out (_hermes_guided DOTFILES_ANSWER_hermes_source=zip DOTFILES_ANSWER_hermes_zip=/media/usb/my-hermes.zip DOTFILES_ANSWER_hermes_profile=default)
+    assert_contains 'hermes -p default import --force /media/usb/my-hermes.zip' $out; or return 1
+    assert_contains 'would run: hermes profile use default' $out
+end
+
+function test_closing_a_guided_menu_stops_the_step_for_resume
+    set -l out (_hermes_guided DOTFILES_ANSWER_hermes_source=quit; echo "status=$pipestatus[1]")
+    if string match -q -- '*import --force*' $out
+        echo '    q in the Hermes menu still restored a backup'
+        return 1
+    end
+    assert_contains 'closed' $out
+end
+
+function test_steps_run_by_the_wizard_print_only_their_own_work
+    set -l out (env DOTFILES_WIZARD=1 fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only git 2>&1)
+    for noise in 'Next steps' 'filtered out' 'Bootstrap complete'
+        if string match -q -- "*$noise*" $out
+            echo "    wizard step still prints: $noise"
+            return 1
+        end
+    end
+    assert_contains 'Phase: git config' $out
+end
+
+function test_hermes_fresh_setup_runs_the_hermes_wizard
+    set -l out (_hermes_guided DOTFILES_ANSWER_hermes_source=fresh)
+    assert_contains 'would run: hermes setup' $out; or return 1
+    if string match -q -- '*import --force*' $out
+        echo '    a fresh setup still imported a backup'
+        return 1
+    end
+end
+
 function test_fresh_hermes_provisions_cli_without_a_backup
     set -l scratch (mktemp -d)
     or return 1
@@ -204,7 +262,7 @@ end
 function test_stable_profile_sequences
     set -l out (_boot --help)
     assert_contains 'Phases (wsl): packages wslconf stow mise npm sfplugins omp herdr shell git repos verify' $out; or return 1
-    assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest desktop obs vivaldi prune login loginactivate shell git projects repos hermes verify' $out
+    assert_contains 'Phases (desktop): packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest desktop obs vivaldi prune login loginactivate shell projects git repos hermes verify' $out
 end
 
 function test_invalid_phase_and_missing_argument
@@ -315,6 +373,38 @@ function test_noctalia_owns_its_runtime_settings_instead_of_the_repo
     end
 end
 
+function test_git_phase_can_create_a_new_key_and_shows_where_to_add_it
+    set -l home (mktemp -d -t dotfiles-home.XXXXXXXX)
+    set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
+    set -l out (env HOME=$home DOTFILES_SSH_BACKUP=$backup DOTFILES_ANSWER_github_key=create DOTFILES_ANSWER_git_email=me@example.com \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only git 2>&1)
+    rm -rf $home $backup
+    assert_contains "ssh-keygen -t ed25519 -C me@example.com -f $home/.ssh/id_ed25519_github" $out; or return 1
+    assert_contains 'https://github.com/settings/ssh/new' $out; or return 1
+    assert_contains "install -m 600 $home/.ssh/id_ed25519_github $backup/id_ed25519_github" $out; or return 1
+    # Then it proves GitHub accepts it.
+    assert_contains 'ssh -T git@github.com' $out
+end
+
+function test_git_phase_menu_import_asks_for_the_path
+    set -l home (mktemp -d -t dotfiles-home.XXXXXXXX)
+    set -l dir (mktemp -d -t dotfiles-key.XXXXXXXX)
+    echo fixture >$dir/k; echo fixture-pub >$dir/k.pub
+    set -l out (env HOME=$home DOTFILES_SSH_BACKUP= DOTFILES_ANSWER_github_key=import DOTFILES_ANSWER_github_key_path=$dir/k \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only git 2>&1)
+    rm -rf $home $dir
+    assert_contains "install -D -m 600 $dir/k $home/.ssh/id_ed25519_github" $out
+end
+
+function test_git_phase_asks_for_your_git_name_and_email_when_unset
+    set -l home (mktemp -d -t dotfiles-home.XXXXXXXX)
+    set -l out (env HOME=$home DOTFILES_ANSWER_github_key=skip DOTFILES_ANSWER_git_name='Ana Lima' DOTFILES_ANSWER_git_email=ana@example.com \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only git 2>&1)
+    rm -rf $home
+    assert_contains 'git config --global user.name Ana Lima' $out; or return 1
+    assert_contains 'git config --global user.email ana@example.com' $out
+end
+
 function test_keyring_tools_are_desktop_packages
     grep -Fxq libsecret $REPO_ROOT/scripts/packages-desktop.txt; or return 1
     grep -Fxq gnome-keyring $REPO_ROOT/scripts/packages-desktop.txt
@@ -324,7 +414,7 @@ function test_git_phase_explains_a_missing_github_key
     set -l out (_boot --dry-run --profile desktop --only git)
     assert_contains 'no GitHub SSH key' $out; or return 1
     assert_contains 'Backups/ssh' $out; or return 1
-    assert_contains 'path to your existing key' $out
+    assert_contains 'import or create' $out
 end
 
 function test_ssh_config_is_stowed_on_both_profiles

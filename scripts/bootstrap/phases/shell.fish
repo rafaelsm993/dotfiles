@@ -86,6 +86,15 @@ function phase_git
     set -l name (git config --global user.name)
     set -l email (git config --global user.email)
 
+    if test -z "$name"; and ask_text git_name "   your name for git commits: "; and test -n "$DOTFILES_REPLY"
+        set name $DOTFILES_REPLY
+        run git config --global user.name $name
+    end
+    if test -z "$email"; and ask_text git_email "   your email for git commits: "; and test -n "$DOTFILES_REPLY"
+        set email $DOTFILES_REPLY
+        run git config --global user.email $email
+    end
+
     if test -n "$name"
         log_ok "user.name = $name"
     else
@@ -117,18 +126,32 @@ function github_ssh
         run install -m 644 $backup/$name.pub $key.pub; or return 1
         run chmod 700 $HOME/.ssh
         log_ok "GitHub SSH key restored from $backup"
+    else if set -q DOTFILES_SSH_KEY
+        github_ssh_import $DOTFILES_SSH_KEY $key $backup; or return 1
     else
-        set -l source
-        set -q DOTFILES_SSH_KEY; and set source $DOTFILES_SSH_KEY
-        if test -z "$source"; and test $DOTFILES_DRY_RUN -eq 0; and isatty stdin
-            log_info "No GitHub SSH key yet. Already have one? Any file name works, e.g. on a USB stick."
-            read -P "   path to your existing key (Enter to skip): " source
-            set source (string replace -r '^~' -- $HOME $source)
+        set -l how (ask_choice github_key "GitHub key: git talks to GitHub with an SSH key (no tokens, no passwords). This machine has none yet." \
+            import="Use a key I already have (any file name, e.g. on a USB stick)" \
+            create="Create a new key and add it to GitHub" \
+            skip="Skip for now")
+        if test $status -eq 130
+            log_warn "closed: no GitHub key yet; ./bootstrap.sh --resume asks again"
+            return 130
         end
-        if test -n "$source"
-            github_ssh_import $source $key $backup; or return 1
-        else
-            log_warn "no GitHub SSH key: re-run --only git and give the path to your existing key, or put $name and $name.pub in <FILES>/Backups/ssh (docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key')"
+        set -l got 0
+        switch "$how"
+            case import
+                ask_text github_key_path "   path to your private key: "
+                set -l source (string replace -r '^~' -- $HOME "$DOTFILES_REPLY")
+                if test -n "$source"
+                    github_ssh_import $source $key $backup; or return 1
+                    set got 1
+                end
+            case create
+                github_ssh_create $key $backup; or return 1
+                set got 1
+        end
+        if test $got -eq 0
+            log_warn "no GitHub SSH key: re-run --only git to import or create one, or put $name and $name.pub in <FILES>/Backups/ssh (docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key')"
         end
     end
 
@@ -151,7 +174,68 @@ function github_ssh
         set -q SSH_AUTH_SOCK; or set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket
         github_ssh_keyring $key
     end
+    github_ssh_check $key
     return 0
+end
+
+# A new ed25519 key: ssh-keygen asks for a passphrase (recommended). Then you add
+# the public half on GitHub; a copy goes to <FILES>/Backups/ssh for the next machines.
+function github_ssh_create --argument-names key backup
+    set -l email (git config --global user.email)
+    if test -z "$email"
+        ask_text git_email "   your email (labels the key; also your git email): "
+        set email $DOTFILES_REPLY
+        test -n "$email"; and run git config --global user.email $email
+    end
+    set -l label $email
+    test -n "$label"; or set label (whoami)@(uname -n)
+    run mkdir -p -m 700 $HOME/.ssh; or return 1
+    log_info "Creating your GitHub key. Pick a passphrase: it is asked once here, then kept in your login keyring."
+    run ssh-keygen -t ed25519 -C $label -f $key; or return 1
+    log_info "Add it on GitHub: https://github.com/settings/ssh/new  (Key type: Authentication Key, paste the line below)"
+    if test $DOTFILES_DRY_RUN -eq 0
+        echo
+        cat $key.pub
+        echo
+        if have wl-copy; and set -q WAYLAND_DISPLAY
+            wl-copy <$key.pub; and log_ok "copied to the clipboard"
+        end
+        if have xdg-open; and begin; set -q WAYLAND_DISPLAY; or set -q DISPLAY; end
+            xdg-open https://github.com/settings/ssh/new >/dev/null 2>&1 &
+            disown
+        end
+        ask_text github_added "   Press Enter after you saved it on GitHub "
+    end
+    github_ssh_backup $key $backup
+end
+
+function github_ssh_backup --argument-names key backup
+    test -n "$backup"; or return 0
+    run install -d -m 700 $backup; or return 1
+    run install -m 600 $key $backup/id_ed25519_github; or return 1
+    run install -m 644 $key.pub $backup/id_ed25519_github.pub; or return 1
+    log_ok "copy saved in $backup: the next machines restore it automatically"
+end
+
+# Proves GitHub accepts the key (ssh -T greets you by name). Interactive runs can retry.
+function github_ssh_check --argument-names key
+    if test $DOTFILES_DRY_RUN -eq 1
+        log_info "would check the key with: ssh -T git@github.com"
+        return 0
+    end
+    test -f $key; or return 0
+    while true
+        set -l said (ssh -T -o BatchMode=yes -o ConnectTimeout=15 git@github.com 2>&1)
+        set -l user (string match -rg 'Hi ([A-Za-z0-9-]+)!' -- $said)
+        if test -n "$user"
+            log_ok "GitHub accepts your key: you are $user"
+            return 0
+        end
+        set -l next (ask_choice github_check "GitHub does not accept the key yet. Add $key.pub at https://github.com/settings/ssh/new (or check the network), then check again." \
+            retry="Check again" continue="Continue without it")
+        test "$next" = retry; or break
+    end
+    log_warn "GitHub did not accept $key: add $key.pub at https://github.com/settings/ssh/new, then: ssh -T git@github.com"
 end
 
 # Remember the key passphrase in the login keyring (unlocked by
@@ -184,12 +268,7 @@ function github_ssh_import --argument-names source key backup
     end
     run chmod 700 $HOME/.ssh
     log_ok "GitHub SSH key imported from $source"
-    if test -n "$backup"
-        run install -d -m 700 $backup; or return 1
-        run install -m 600 $key $backup/id_ed25519_github; or return 1
-        run install -m 644 $key.pub $backup/id_ed25519_github.pub; or return 1
-        log_ok "copy saved in $backup: the next machines restore it automatically"
-    end
+    github_ssh_backup $key $backup
 end
 
 function github_ssh_keyring --argument-names key

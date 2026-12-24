@@ -1,13 +1,12 @@
 #!/usr/bin/python3
-"""Your GitHub repositories, for anyone running these dotfiles.
+"""Your GitHub repositories, over your SSH key (no tokens, no passwords).
 
-1. If GitHub CLI isn't signed in, explain why and offer the browser sign-in
-   (`gh auth login --web`, which also creates/uploads an SSH key for git push),
-   or Skip.
-2. List the signed-in user's own repos (private included) that the public
-   scripts/projects.txt doesn't already clone, and let them pick.
-3. Clone the picks with `gh repo clone`; remember them (on the FILES drive when
-   mounted) so the next machine starts with the same repos selected.
+1. Check that GitHub accepts ~/.ssh/id_ed25519_github (`ssh -T git@github.com`).
+2. Clone the repos you picked on your last machine (remembered on the FILES
+   drive) with `git clone git@github.com:...`. No sign-in.
+3. Menu: Done, add more by name (owner/repo, or just repo for your own), or list
+   them all to pick from. Only the list needs GitHub CLI's browser sign-in,
+   because GitHub doesn't list private repos over SSH.
 
 Nothing about the user's private repos is stored in this public repository.
 Exit codes: 0 done or skipped, 1 failure (retry), 130 closed without deciding.
@@ -16,6 +15,7 @@ import argparse
 import curses
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -23,14 +23,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import setup_ui  # noqa: E402  (palette, vim menu keys)
 
-EXPLANATION = (
-    'Your GitHub repositories: to download your repos (including private ones), sign in to GitHub. '
-    'This uses GitHub\'s own login: a one-time code is shown, the browser opens, you approve. '
-    'This setup never sees your password. GitHub CLI then offers to create and upload an SSH key '
-    'for this machine, so git push works too.'
-)
-OPTIONS = [('signin', 'Sign in with GitHub in the browser (recommended)'),
-           ('skip', 'Skip: clone nothing now (later: ./bootstrap.sh --resume)')]
+SIGNIN = ('To list all your repositories (private ones too), GitHub CLI signs in once in the browser: '
+          'a one-time code is shown, you approve it on github.com. Cloning still uses your SSH key.')
+NAME = re.compile(r'[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)?')
+GREETING = re.compile(r'Hi ([A-Za-z0-9-]+)!')
 
 
 def _run(argv, **kwargs):
@@ -144,59 +140,111 @@ def curses_menu(text, options):
 KEY = Path.home() / '.ssh/id_ed25519_github'
 
 
-def run(*, root, known, state, remember, gh=_run, menu=curses_menu, picker=curses_picker, key=KEY):
+def github_user(cmd):
+    """Your GitHub user name when GitHub accepts the SSH key, else None."""
+    result = cmd(['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', 'git@github.com'],
+                 capture_output=True)
+    found = GREETING.search((result.stdout or '') + (result.stderr or ''))
+    return found.group(1) if found else None
+
+
+def _clone(cmd, root, name):
+    folder = root / name.split('/')[1]
+    if (folder / '.git').is_dir():
+        print(f'  ok {name} already at {folder}')
+        return folder
+    print(f'==> cloning {name}')
+    if cmd(['git', 'clone', f'git@github.com:{name}.git', str(folder)]).returncode != 0:
+        return None
+    return folder
+
+
+def _signed_in(cmd, menu):
+    if cmd(['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True).returncode == 0:
+        return True
+    if menu(SIGNIN, [('signin', 'Sign in with GitHub in the browser'), ('back', 'Back')]) != 'signin':
+        return False
+    # --skip-ssh-key: gh would otherwise make ~/.ssh/id_ed25519, which ~/.ssh/config never uses.
+    cmd(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--skip-ssh-key', '--web'])
+    if cmd(['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True).returncode != 0:
+        print('GitHub sign-in did not finish; back to the menu.')
+        return False
+    return True
+
+
+def _listed(cmd, known):
+    listing = cmd(['gh', 'repo', 'list', '--limit', '1000', '--json',
+                   'nameWithOwner,name,isPrivate,description'], capture_output=True)
+    if listing.returncode != 0:
+        print('Could not list your repositories (network?).')
+        return None
+    skip = known_repos(known)
+    return [dict(r, label=row_label(r)) for r in sorted(json.loads(listing.stdout or '[]'),
+                                                         key=lambda r: r['nameWithOwner'].lower())
+            if r['nameWithOwner'] not in skip]
+
+
+def run(*, root, known, state, remember, cmd=_run, menu=curses_menu, picker=curses_picker, key=KEY, ask=input):
     root, remember = Path(root), Path(remember)
-    if gh(['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True).returncode != 0:
-        choice = menu(EXPLANATION, OPTIONS)
-        if choice == 'skip':
-            _decide(state, [], skipped=True)
-            print('Skipped your GitHub repositories. Later: ./bootstrap.sh --resume')
-            return 0
-        if choice != 'signin':
-            return 130
-        # --skip-ssh-key: gh would otherwise make ~/.ssh/id_ed25519, which ~/.ssh/config
-        # never uses (it pins id_ed25519_github), so every clone failed.
-        gh(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--skip-ssh-key', '--web'])
-        if gh(['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True).returncode != 0:
-            print('GitHub sign-in did not finish. Choose Retry to try again, or Skip next time.')
-            return 1
     if not Path(key).is_file():
-        # Clones go over SSH with this key: stop now, not after picking and failing every clone.
         print(f'No GitHub SSH key at {key}: nothing cloned.\n'
-              'Import yours (any file name, e.g. from a USB stick): ./bootstrap.fish --only git\n'
+              'Add or create it with: ./bootstrap.fish --only git\n'
               'Then choose Retry here, or run ./bootstrap.sh --resume.')
         return 1
-    listing = gh(['gh', 'repo', 'list', '--limit', '1000', '--json',
-                  'nameWithOwner,name,isPrivate,description'], capture_output=True)
-    if listing.returncode != 0:
-        print('Could not list your repositories (network?). Choose Retry.')
+    user = github_user(cmd)
+    if user is None:
+        print(f'GitHub does not accept {key} yet (or no network).\n'
+              f'Add {key}.pub at https://github.com/settings/ssh/new, then choose Retry.')
         return 1
-    skip = known_repos(known)
-    rows = [dict(r, label=row_label(r)) for r in sorted(json.loads(listing.stdout or '[]'),
-                                                        key=lambda r: r['nameWithOwner'].lower())
-            if r['nameWithOwner'] not in skip]
-    remembered = set(remember.read_text().split()) if remember.is_file() else set()
-    chosen = picker(rows, remembered)
-    if chosen is None:
-        print('Closed without choosing; nothing cloned. Resume asks again.')
-        return 130
-    by_name = {r['nameWithOwner']: r for r in rows}
+    picks = remember.read_text().split() if remember.is_file() else []
     root.mkdir(parents=True, exist_ok=True)
     cloned, failed = [], []
-    for name in chosen:
-        folder = root / by_name[name]['name']
-        if (folder / '.git').is_dir():
-            print(f'skip {name}: already at {folder}')
-        elif gh(['gh', 'repo', 'clone', name, str(folder)]).returncode != 0:
-            failed.append(name)
-            continue
-        cloned.append(folder)
-    remember.parent.mkdir(parents=True, exist_ok=True)
-    remember.write_text(''.join(name + '\n' for name in chosen))
+    for name in picks:
+        folder = _clone(cmd, root, name)
+        (cloned.append(folder) if folder else failed.append(name))
+
+    def save():
+        remember.parent.mkdir(parents=True, exist_ok=True)
+        remember.write_text(''.join(name + '\n' for name in picks))
+
+    while True:
+        ready = f'{len(cloned)} ready in {root}.' if cloned else 'None cloned yet.'
+        done = 'Done' if picks else 'Skip: none now (later: ./bootstrap.sh --resume)'
+        choice = menu(f'Your GitHub repositories, over your SSH key as {user}. {ready}',
+                      [('done', done), ('type', 'Add repos by name (no sign-in)'),
+                       ('list', 'List all my repos to pick from (signs in to GitHub CLI once)')])
+        if choice == 'done':
+            break
+        new = []
+        if choice == 'type':
+            print(f'Type a repo name (yours, {user}) or owner/repo; empty line when done.')
+            while (line := ask('  repo: ').strip()):
+                if not NAME.fullmatch(line):
+                    print(f'  not a repo name: {line}')
+                    continue
+                new.append(line if '/' in line else f'{user}/{line}')
+        elif choice == 'list':
+            rows = _listed(cmd, known) if _signed_in(cmd, menu) else None
+            if rows is not None:
+                new = picker(rows, set(picks)) or []
+        else:
+            save()
+            print('Closed; resume asks again.')
+            return 130
+        for name in new:
+            if name in picks:
+                continue
+            folder = _clone(cmd, root, name)
+            if folder:
+                picks.append(name)
+                cloned.append(folder)
+            else:
+                print(f'  could not clone {name}: check the name, and that your key can read it')
+    save()
     if failed:
         print('Clone failed: ' + ', '.join(failed) + '. Choose Retry.')
         return 1
-    _decide(state, cloned)
+    _decide(state, cloned, skipped=not picks)
     print(f'{len(cloned)} repositories ready in {root}.')
     return 0
 

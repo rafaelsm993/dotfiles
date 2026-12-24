@@ -13,7 +13,7 @@ import registry  # noqa: E402
 
 # Frozen from profiles.fish / setup_tasks.py on 2026-12-23 (the behaviour this refactor must keep).
 DESKTOP = ('packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest '
-           'desktop obs vivaldi prune login loginactivate shell git projects repos hermes verify').split()
+           'desktop obs vivaldi prune login loginactivate shell projects git repos hermes verify').split()
 WSL = 'packages wslconf stow mise npm sfplugins omp herdr shell git repos verify'.split()
 OPT_IN = {'projects', 'repos', 'hermes', 'loginactivate', 'vmguest'}
 RERUN = {'appsdrive', 'services', 'desktop', 'herdr', 'git', 'hermes'}
@@ -23,7 +23,7 @@ DEPENDENCIES = dict(aur=('packages',), appsdrive=('packages',),
                     omp=('stow',), herdr=('stow', 'npm'), rust=('packages',),
                     services=('packages',), vmguest=('packages',), desktop=('stow',), obs=('flatpak', 'stow'),
                     vivaldi=('stow',), login=('stow',), loginactivate=('login',),
-                    projects=('git', 'mise'), repos=('packages', 'git'), hermes=('stow',),
+                    projects=('mise',), repos=('packages', 'git'), hermes=('stow',),
                     prune=('desktop', 'appimage', 'flatpak', 'vivaldi'))
 OWNERS = dict(mise='config:shell/mise', omp='config:shell/fish',
               herdr='config:terminal/herdr', rust='package:pacman:rustup',

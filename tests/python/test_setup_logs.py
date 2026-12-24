@@ -153,5 +153,35 @@ class NoSecretsInLogs(unittest.TestCase):
                 self.assertIsNone(pattern.search(line), f'{path.name}:{number}: {line.strip()}')
 
 
+
+class GuidedOffer(unittest.TestCase):
+    def offer(self, ident, position, answer='next', first=True):
+        menus, out = [], io.StringIO()
+        log = setup_logs.StepLog(tempfile.mkdtemp(), out=out,
+                                 menu=lambda text, options: menus.append((text, options)) or answer)
+        if not first:
+            log.introduced = True
+        task = Task(ident, ('true',), lambda: True, guided=True)
+        result = log.offer(task, position, ['git', 'repos', 'hermes'])
+        return result, menus, out.getvalue()
+
+    def test_first_guided_step_announces_the_whole_sequence(self):
+        _, _, text = self.offer('git', 1)
+        self.assertIn('System setup finished', text)
+        self.assertIn('1. GitHub key and git identity', text)
+        self.assertIn('3. Hermes Agent', text)
+
+    def test_each_step_says_where_you_are_and_offers_next_or_skip(self):
+        result, menus, text = self.offer('repos', 2, first=False)
+        self.assertTrue(result)
+        self.assertNotIn('System setup finished', text)
+        self.assertIn('Step 2 of 3: Your GitHub repositories', menus[0][0])
+        self.assertEqual([key for key, _ in menus[0][1]], ['next', 'skip'])
+
+    def test_skip_returns_false_and_q_interrupts(self):
+        self.assertFalse(self.offer('hermes', 3, 'skip')[0])
+        with self.assertRaises(KeyboardInterrupt):
+            self.offer('hermes', 3, 'save')
+
 if __name__ == '__main__':
     unittest.main()

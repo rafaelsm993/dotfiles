@@ -16,6 +16,7 @@ import shutil
 import tomllib
 
 import registry
+import undo
 from setup import catalog, backend_inputs, read_rows
 from setup_state import Auth, Task, StateError, sudo_auth, ssh_auth, quiet_probe
 
@@ -53,7 +54,8 @@ def _payload(repo, entries):
             raise FileNotFoundError(base)
         for path in sorted(base.rglob('*')):
             rel = path.relative_to(base)
-            if '__pycache__' in rel.parts or path.suffix in ('.pyc','.pyo') or path.name in ('.stow-local-ignore','.gitignore'):
+            if ('__pycache__' in rel.parts or path.suffix in ('.pyc','.pyo') or path.name in ('.stow-local-ignore','.gitignore')
+                    or undo.APP_OWNED.search(str(rel))):
                 continue
             if path.is_file() or path.is_symlink():
                 yield path, rel
@@ -429,10 +431,11 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
         seen = {task.id for task in result}
         depends = tuple(x for x in DEPENDENCIES.get(phase,()) if x in seen)
         if phase == 'verify':
-            depends = tuple(task.id for task in result)
+            # Not the guided steps: skipping Hermes must not skip the final check.
+            depends = tuple(task.id for task in result if not task.guided)
         result.append(Task(phase,command,_verifier(phase,repo,home,root,data,rows,configs,command,probe_backend),
                            inputs=tuple(sorted(inputs)),selection=tuple(sorted({x['id'] for x in relevant})),
-                           depends=depends,auth=auth,cleanup=phase == 'prune'))
+                           depends=depends,auth=auth,cleanup=phase == 'prune',guided=step.guided))
     return result
 
 

@@ -39,7 +39,7 @@ def validate_state(data):
             type(data['cleanup_confirmed']) is not bool or not isinstance(data['tasks'], dict)):
         raise StateError('invalid journal selection, theme or task map')
     errors = (None, 'backend-failed', 'verification-failed', 'interrupted',
-              'execution-error', 'authentication-required', 'input-changed', 'undone')
+              'execution-error', 'authentication-required', 'input-changed', 'undone', 'skipped')
     for identifier, record in data['tasks'].items():
         if (not text(identifier) or not isinstance(record, dict) or
                 set(record) - {'status', 'attempts', 'fingerprint', 'error'} or
@@ -170,6 +170,7 @@ class Task:
     depends: tuple = ()
     auth: Auth | None = None
     cleanup: bool = False
+    guided: bool = False  # offered with Next / Skip after the system steps (backend.offer)
 
 
 def fingerprint(task, repo):
@@ -302,6 +303,10 @@ class Runner:
             if record.get('fingerprint') != fingerprints[task.id] or record['status'] != 'done':
                 record.update(status='pending', error='input-changed')
         self.journal.save(self.data)
+        # Guided steps (GitHub, repos, Hermes) come last; Skip leaves one pending for
+        # --resume, and steps that need a skipped one are skipped with it.
+        guided = [task.id for task in tasks if task.guided]
+        skipped = set()
         for index, task in enumerate(tasks):
             record = self.data['tasks'][task.id]
             current = fingerprints[task.id]
@@ -309,6 +314,13 @@ class Runner:
                 reusable = (record.get('fingerprint') == current and
                             record['status'] == 'done' and task.verify())
                 if reusable:
+                    continue
+                offer = getattr(self.backend, 'offer', None)
+                if set(task.depends) & skipped or (
+                        task.guided and callable(offer) and not offer(task, guided.index(task.id) + 1, guided)):
+                    skipped.add(task.id)
+                    record.update(status='pending', error='skipped')
+                    self.journal.save(self.data)
                     continue
                 announce = getattr(self.backend, 'step', None)
                 if callable(announce):

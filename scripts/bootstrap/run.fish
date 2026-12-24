@@ -8,11 +8,19 @@ function bootstrap_run
                 log_error "phase '$p' failed"
                 set -a FAILED_PHASES $p
             end
+        else if set -q DOTFILES_WIZARD
+            # One step per run under the setup wizard: no list of the other phases.
         else if is_opted_out $p
             log_skip "phase '$p' (opt-in: add --with $p)"
         else
             log_skip "phase '$p' (filtered out)"
         end
+    end
+
+    # The wizard shows its own progress and, at the end, what is left by hand.
+    if set -q DOTFILES_WIZARD
+        test (count $FAILED_PHASES) -eq 0
+        return
     end
 
     echo

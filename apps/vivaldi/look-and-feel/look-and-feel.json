@@ -344,8 +344,8 @@
     ]
    },
    "window_defaults": {
-    "barVisible": true,
-    "contentVisible": true,
+    "barVisible": false,
+    "contentVisible": false,
     "selectedPanel": "PanelDownloads",
     "width": 260
    }

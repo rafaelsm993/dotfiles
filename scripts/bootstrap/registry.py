@@ -25,6 +25,7 @@ class Step:
     depends: tuple = ()
     system: bool = False
     interactive: bool = False
+    guided: bool = False  # after the system steps, one screen each: Step i of N, Next / Skip
     reboot: str | None = None  # what only applies after a reboot; the end of the run offers one  # needs the real terminal (curses picker, sign-in): run without a log
     home: tuple = ()
     undo_note: str | None = None

@@ -197,6 +197,35 @@ class RebootOffer(unittest.TestCase):
                             reboot_offer=lambda repo, *a, **k: seen.append(repo))
         self.assertEqual(seen, [Path('/mnt/FILES/Projects/dotfiles')])
 
+    def test_a_failed_run_never_moves_the_dotfiles(self):
+        entry = importlib.import_module('setup_entry')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        journal = Journal(Path(directory.name) / 'state')
+        moved = []
+        with journal.locked():
+            entry.run_saved(ROOT, journal, new_state(ROOT, 'desktop', []), executor=lambda *a: 1,
+                            failure=lambda *a, **k: 'save', relocate=lambda *a: moved.append(a) or ROOT,
+                            reboot_offer=lambda *a, **k: None)
+        self.assertEqual(moved, [])
+
+    def test_skipped_guided_steps_are_named_with_how_to_do_them_later(self):
+        import contextlib, io
+        entry = importlib.import_module('setup_entry')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        journal = Journal(Path(directory.name) / 'state')
+
+        def execute(repo, locked, data):
+            data['tasks']['hermes'] = dict(status='pending', attempts=0, error='skipped')
+            return 0
+        out = io.StringIO()
+        with journal.locked(), contextlib.redirect_stdout(out):
+            entry.run_saved(ROOT, journal, new_state(ROOT, 'desktop', []), executor=execute,
+                            relocate=lambda repo, *a: repo, reboot_offer=lambda *a, **k: None)
+        self.assertIn('Skipped for now: Hermes Agent', out.getvalue())
+        self.assertIn('./bootstrap.sh --resume', out.getvalue())
+
     def test_interrupt_asks_nothing(self):
         _, asked, _, _ = self.run_saved(130, ['services'], yes=True)
         self.assertEqual(asked, [])

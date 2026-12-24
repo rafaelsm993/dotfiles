@@ -1,5 +1,5 @@
-"""Your GitHub repositories: guided sign-in, then a picker of the signed-in
-user's own repos (private included). Nothing private lives in the public repo."""
+"""Your GitHub repositories over your SSH key: picks from last time, then more by name or a list.
+Nothing private lives in the public repo."""
 import io
 import json
 from contextlib import redirect_stdout
@@ -26,30 +26,43 @@ LISTING = [
 ]
 
 
-class Gh:
-    """Records gh/git calls; `signed_in` flips when `gh auth login` runs."""
+class Cmd:
+    """Fake ssh/git/gh. GitHub accepts the key unless key_ok=False; `signed_in` flips on gh auth login."""
 
-    def __init__(self, signed_in=False, login_works=True):
-        self.signed_in, self.login_works, self.calls = signed_in, login_works, []
+    def __init__(self, signed_in=False, login_works=True, key_ok=True, missing=()):
+        self.signed_in, self.login_works, self.key_ok, self.calls = signed_in, login_works, key_ok, []
+        self.missing = set(missing)
 
     def __call__(self, argv, **kwargs):
         argv = list(argv)
         self.calls.append(argv)
-        stdout = ''
-        code = 0
-        if argv[:3] == ['gh', 'auth', 'status']:
+        out, err, code = '', '', 0
+        if argv[0] == 'ssh':
+            code = 1  # ssh -T always exits 1 on GitHub
+            err = ('Hi me! You\'ve successfully authenticated, but GitHub does not provide shell access.\n'
+                   if self.key_ok else 'git@github.com: Permission denied (publickey).\n')
+        elif argv[:2] == ['git', 'clone']:
+            name = argv[2].removeprefix('git@github.com:').removesuffix('.git')
+            if name in self.missing:
+                code = 128
+            else:
+                Path(argv[3], '.git').mkdir(parents=True)
+        elif argv[:3] == ['gh', 'auth', 'status']:
             code = 0 if self.signed_in else 1
         elif argv[:3] == ['gh', 'auth', 'login']:
             self.signed_in = self.login_works
             code = 0 if self.login_works else 1
         elif argv[:3] == ['gh', 'repo', 'list']:
-            stdout = json.dumps(LISTING)
-        elif argv[:3] == ['gh', 'repo', 'clone']:
-            Path(argv[4], '.git').mkdir(parents=True)
-        return subprocess.CompletedProcess(argv, code, stdout, '')
+            out = json.dumps(LISTING)
+        return subprocess.CompletedProcess(argv, code, out, err)
+
+    def clones(self):
+        return [c[2] for c in self.calls if c[:2] == ['git', 'clone']]
 
 
 class Flow(unittest.TestCase):
+    """SSH key only: clone what you picked before, then add more by name or from a list."""
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -60,85 +73,105 @@ class Flow(unittest.TestCase):
         self.known.write_text('dotfiles|me/dotfiles||\n')
         self.key = self.tmp / 'id_ed25519_github'
         self.key.write_text('fixture')
+        self.remember = self.tmp / 'remember.txt'
         self.menus, self.offered = [], []
 
-    def run_flow(self, gh, *, menu='signin', pick=None, remember=None):
+    def run_flow(self, cmd, *, menus=('done',), pick=None, typed=()):
+        answers, lines = list(menus), list(typed)
+
         def menu_fn(text, options):
             self.menus.append((text, options))
-            return menu
+            return answers.pop(0) if answers else 'done'
 
         def picker(rows, preselected):
             self.offered.append(([r['nameWithOwner'] for r in rows], set(preselected)))
             return pick
-        return github_repos.run(root=self.root, known=self.known, state=self.state,
-                                remember=remember or self.tmp / 'remember.txt',
-                                gh=gh, menu=menu_fn, picker=picker, key=self.key)
-
-    def test_not_signed_in_explains_and_offers_browser_sign_in_or_skip(self):
-        gh = Gh()
-        self.run_flow(gh, pick=[])
-        text, options = self.menus[0]
-        self.assertIn('private', text)
-        self.assertIn('never sees your password', text)
-        self.assertEqual([key for key, _ in options], ['signin', 'skip'])
-        # --skip-ssh-key: gh must not make a second key; ~/.ssh/config pins id_ed25519_github.
-        self.assertIn(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh',
-                       '--skip-ssh-key', '--web'], gh.calls)
-
-    def test_missing_github_key_stops_before_the_picker_with_the_fix(self):
-        self.key.unlink()
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertEqual(self.run_flow(Gh(signed_in=True), pick=['me/journal']), 1)
-        self.assertEqual(self.offered, [])
-        self.assertIn('./bootstrap.fish --only git', out.getvalue())
-        self.assertFalse(github_repos.decided(self.state))
+            code = github_repos.run(root=self.root, known=self.known, state=self.state, remember=self.remember,
+                                    cmd=cmd, menu=menu_fn, picker=picker, key=self.key,
+                                    ask=lambda prompt: lines.pop(0) if lines else '')
+        self.out = out.getvalue()
+        return code
 
-    def test_already_signed_in_goes_straight_to_the_picker(self):
-        gh = Gh(signed_in=True)
-        self.assertEqual(self.run_flow(gh, pick=[]), 0)
+    def test_repos_picked_before_clone_over_ssh_without_any_sign_in(self):
+        self.remember.write_text('me/journal\nme/work\n')
+        cmd = Cmd()
+        self.assertEqual(self.run_flow(cmd), 0)
+        self.assertEqual(cmd.clones(), ['git@github.com:me/journal.git', 'git@github.com:me/work.git'])
+        self.assertFalse(any(c[0] == 'gh' for c in cmd.calls))
+        self.assertTrue(github_repos.verified(self.state, probe=lambda d: Path(d, '.git').is_dir()))
+        self.assertIn('as me', self.menus[0][0])
+
+    def test_missing_key_stops_with_the_fix(self):
+        self.key.unlink()
+        self.assertEqual(self.run_flow(Cmd()), 1)
         self.assertEqual(self.menus, [])
-        self.assertNotIn('login', [c[2] for c in gh.calls if len(c) > 2])
-
-    def test_skip_clones_nothing_and_counts_as_decided(self):
-        gh = Gh()
-        self.assertEqual(self.run_flow(gh, menu='skip'), 0)
-        self.assertFalse(any(c[:3] == ['gh', 'repo', 'clone'] for c in gh.calls))
-        self.assertTrue(github_repos.decided(self.state))
-
-    def test_failed_sign_in_is_a_failure_to_retry(self):
-        self.assertEqual(self.run_flow(Gh(login_works=False)), 1)
+        self.assertIn('./bootstrap.fish --only git', self.out)
         self.assertFalse(github_repos.decided(self.state))
 
-    def test_picker_lists_only_repos_not_cloned_by_default(self):
-        self.run_flow(Gh(signed_in=True), pick=[])
-        offered, _ = self.offered[0]
-        self.assertEqual(offered, ['me/journal', 'me/work'])
+    def test_key_not_on_github_says_where_to_add_it(self):
+        self.assertEqual(self.run_flow(Cmd(key_ok=False)), 1)
+        self.assertIn('https://github.com/settings/ssh/new', self.out)
+        self.assertEqual(self.menus, [])
 
-    def test_last_choices_start_selected(self):
-        remember = self.tmp / 'remember.txt'
-        remember.write_text('me/work\n')
-        self.run_flow(Gh(signed_in=True), pick=[], remember=remember)
+    def test_menu_offers_done_type_names_or_list_with_sign_in(self):
+        self.run_flow(Cmd())
+        self.assertEqual([k for k, _ in self.menus[0][1]], ['done', 'type', 'list'])
+
+    def test_nothing_picked_and_done_counts_as_skipped(self):
+        self.assertEqual(self.run_flow(Cmd()), 0)
+        self.assertTrue(github_repos.decided(self.state))
+        self.assertIn('Skip', dict(self.menus[0][1])['done'])
+
+    def test_typed_names_clone_under_your_account_and_are_remembered(self):
+        cmd = Cmd()
+        self.assertEqual(self.run_flow(cmd, menus=('type', 'done'), typed=('journal', 'other/tool', 'bad name!')), 0)
+        self.assertEqual(cmd.clones(), ['git@github.com:me/journal.git', 'git@github.com:other/tool.git'])
+        self.assertEqual(self.remember.read_text().split(), ['me/journal', 'other/tool'])
+        self.assertIn('bad name!', self.out)
+
+    def test_a_typed_repo_that_does_not_exist_is_reported_not_remembered(self):
+        cmd = Cmd(missing={'me/nope'})
+        self.assertEqual(self.run_flow(cmd, menus=('type', 'done'), typed=('nope',)), 0)
+        self.assertNotIn('me/nope', self.remember.read_text() if self.remember.exists() else '')
+        self.assertIn('me/nope', self.out)
+
+    def test_failed_clone_of_a_remembered_repo_is_a_failure_to_retry(self):
+        self.remember.write_text('me/journal\n')
+        self.assertEqual(self.run_flow(Cmd(missing={'me/journal'})), 1)
+        self.assertFalse(github_repos.decided(self.state))
+
+    def test_list_signs_in_only_then_and_skips_its_own_ssh_key(self):
+        cmd = Cmd()
+        self.run_flow(cmd, menus=('list', 'signin', 'done'), pick=['me/work'])
+        self.assertIn('SSH key', self.menus[1][0])
+        self.assertIn(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh',
+                       '--skip-ssh-key', '--web'], cmd.calls)
+        self.assertEqual(cmd.clones(), ['git@github.com:me/work.git'])
+        self.assertEqual(self.offered[0][0], ['me/journal', 'me/work'])
+
+    def test_list_starts_with_your_picks_selected(self):
+        self.remember.write_text('me/work\n')
+        self.run_flow(Cmd(signed_in=True), menus=('list', 'done'), pick=['me/work'])
         self.assertEqual(self.offered[0][1], {'me/work'})
 
-    def test_chosen_repos_are_cloned_and_remembered(self):
-        gh = Gh(signed_in=True)
-        remember = self.tmp / 'remember.txt'
-        self.assertEqual(self.run_flow(gh, pick=['me/journal'], remember=remember), 0)
-        self.assertIn(['gh', 'repo', 'clone', 'me/journal', str(self.root / 'journal')], gh.calls)
-        self.assertEqual(remember.read_text().split(), ['me/journal'])
-        self.assertTrue(github_repos.decided(self.state))
-        self.assertTrue(github_repos.verified(self.state, probe=lambda d: Path(d, '.git').is_dir()))
+    def test_failed_sign_in_returns_to_the_menu(self):
+        cmd = Cmd(login_works=False)
+        self.assertEqual(self.run_flow(cmd, menus=('list', 'signin', 'done')), 0)
+        self.assertEqual(self.offered, [])
+        self.assertEqual([options[0][0] for _, options in self.menus], ['done', 'signin', 'done'])
+
+    def test_closing_the_menu_decides_nothing(self):
+        self.assertEqual(self.run_flow(Cmd(), menus=('save',)), 130)
+        self.assertFalse(github_repos.decided(self.state))
 
     def test_existing_clone_is_kept(self):
         (self.root / 'journal/.git').mkdir(parents=True)
-        gh = Gh(signed_in=True)
-        self.run_flow(gh, pick=['me/journal'])
-        self.assertFalse(any(c[:3] == ['gh', 'repo', 'clone'] for c in gh.calls))
-
-    def test_closing_the_picker_decides_nothing(self):
-        self.assertEqual(self.run_flow(Gh(signed_in=True), pick=None), 130)
-        self.assertFalse(github_repos.decided(self.state))
+        self.remember.write_text('me/journal\n')
+        cmd = Cmd()
+        self.assertEqual(self.run_flow(cmd), 0)
+        self.assertEqual(cmd.clones(), [])
 
 
 class Picker(unittest.TestCase):

@@ -111,6 +111,57 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(calls, ['a', 'b', 'c', 'a', 'a', 'b'])  # b's check failed: re-run
             self.assertTrue(all(record['status'] == 'done' for record in data['tasks'].values()))
 
+    def test_guided_steps_are_offered_in_order_and_skip_keeps_them_for_later(self):
+        ids = ('git', 'repos', 'hermes')
+        tasks = [state.Task('a', ('fake', 'a'), lambda: True),
+                 state.Task('git', ('fake', 'git'), lambda: True, guided=True),
+                 state.Task('repos', ('fake', 'repos'), lambda: True, depends=('git',), guided=True),
+                 state.Task('hermes', ('fake', 'hermes'), lambda: True, guided=True),
+                 state.Task('verify', ('fake', 'verify'), lambda: True)]
+
+        class Backend:
+            def __init__(self, skip):
+                self.skip, self.calls, self.offers = skip, [], []
+
+            def __call__(self, argv):
+                self.calls.append(argv[-1])
+                return 0
+
+            def offer(self, task, position, guided):
+                self.offers.append((task.id, position, tuple(guided)))
+                return task.id not in self.skip
+        data = state.new_state(self.repo, 'desktop', [])
+        with self.journal.locked():
+            first = Backend({'git'})
+            self.assertEqual(state.Runner(self.journal, data, backend=first).run(tasks), 0)
+            # repos needs git: skipped with it, without asking.
+            self.assertEqual(first.offers, [('git', 1, ids), ('hermes', 3, ids)])
+            self.assertEqual(first.calls, ['a', 'hermes', 'verify'])
+            for skipped in ('git', 'repos'):
+                self.assertEqual((data['tasks'][skipped]['status'], data['tasks'][skipped]['error']), ('pending', 'skipped'))
+            state.validate_state(data)
+            later = Backend(set())
+            self.assertEqual(state.Runner(self.journal, self.journal.load(self.repo), backend=later).run(tasks), 0)
+            self.assertEqual(later.offers, [('git', 1, ids), ('repos', 2, ids)])
+            self.assertEqual(later.calls, ['git', 'repos'])
+
+    def test_a_failed_system_step_stops_before_any_guided_step(self):
+        tasks = [state.Task('a', ('fake', 'a'), lambda: False),
+                 state.Task('git', ('fake', 'git'), lambda: True, guided=True)]
+        offers = []
+
+        class Backend:
+            def __call__(self, argv):
+                return 0
+
+            def offer(self, task, position, guided):
+                offers.append(task.id)
+                return True
+        data = state.new_state(self.repo, 'desktop', [])
+        with self.journal.locked():
+            self.assertEqual(state.Runner(self.journal, data, backend=Backend()).run(tasks), 1)
+        self.assertEqual(offers, [])
+
     def test_interrupt_and_exception_are_sanitized_and_retried(self):
         data = state.new_state(self.repo, 'desktop', [])
         task = state.Task('a', ('fake', 'a'), lambda: True)

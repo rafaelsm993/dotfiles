@@ -218,8 +218,19 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
     before = {ident: record.get('attempts', 0) for ident, record in saved['tasks'].items()}
 
     def finish(code):
+        import registry
+        titles = {s.id: s.title for s in registry.load().steps.values()}
+        later = [titles.get(i, i) for i, record in saved['tasks'].items() if record.get('error') == 'skipped']
+        if later and code != 130:
+            print('Skipped for now: ' + ', '.join(later) + '. ./bootstrap.sh --resume offers them again.')
+        if code == 0 and saved['profile'] == 'desktop':
+            print('Left for you, when you need them:\n'
+                  '  - Salesforce orgs: sf org login web --alias DEV\n'
+                  '  - tauri-app: copy .env.example to .env and fill TMDB_API_KEY / RAWG_API_KEY\n'
+                  '  - Android (optional): open Android Studio once to install the SDK into ~/Android/Sdk')
         if code != 130:
-            where = relocate(repo, journal, saved)
+            # Only after a clean run: a failure means you are still fixing things here.
+            where = relocate(repo, journal, saved) if code == 0 else repo
             reboot_offer(where, journal, _reboot_reasons(before, saved), left=code != 0)
         return code
     while True:
@@ -288,6 +299,7 @@ def execute_saved(repo, journal, data, *, task_builder=None, backend=None):
         from setup_tasks import build_tasks
         task_builder = build_tasks
     tasks = task_builder(Path(repo), data, target)
+    os.environ['DOTFILES_WIZARD'] = '1'  # steps print only their own work (scripts/bootstrap/run.fish)
     journal.save(data)
     guard = None
     if backend is None:

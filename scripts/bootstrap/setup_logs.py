@@ -57,6 +57,15 @@ def _steps():
         return {}
 
 
+def _menu(text, options):
+    import curses
+    import setup_ui
+    try:
+        return curses.wrapper(setup_ui._action_menu, text, options)
+    except curses.error:
+        return 'save'
+
+
 def _primary():
     try:
         from setup_ui import load_palette
@@ -69,8 +78,10 @@ def _primary():
 class StepLog:
     """Backend for Runner: step() announces the next task, calling it runs argv."""
 
-    def __init__(self, root, *, out=None, screen=None):
+    def __init__(self, root, *, out=None, screen=None, menu=None):
         self.root = Path(root)
+        self.menu = menu or _menu
+        self.introduced = False
         self.out = out or sys.stdout
         self.screen = screen or (lambda data: os.write(sys.stdout.fileno(), data))
         steps = _steps()
@@ -80,6 +91,21 @@ class StepLog:
 
     def tail(self, step, count=15):
         return tail(self.root, step, count)
+
+    def offer(self, task, position, guided):
+        """Guided steps: the first one lists them all, each asks Next / Skip. q stops the run (resume later)."""
+        if not self.introduced:
+            self.introduced = True
+            lines = ['', 'System setup finished. Now, one at a time:']
+            lines += [f'  {n}. {self.titles.get(ident, (ident, ""))[0]}' for n, ident in enumerate(guided, 1)]
+            self.out.write('\n'.join(lines) + '\n\n')
+            self.out.flush()
+        title, why = self.titles.get(task.id, (task.id, ''))
+        choice = self.menu(f'Step {position} of {len(guided)}: {title}. {why}',
+                           [('next', 'Next: do it now'), ('skip', 'Skip for now (./bootstrap.sh --resume offers it again)')])
+        if choice == 'save':
+            raise KeyboardInterrupt()
+        return choice == 'next'
 
     def step(self, task, index, total):
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)

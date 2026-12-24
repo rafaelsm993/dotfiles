@@ -170,7 +170,8 @@ Projects clone into `/mnt/FILES/Projects` (or `~/Projects` without the drive). R
 left alone. tauri-app gets Java 17 and the SF projects get Node 22 through `mise.local.toml`.
 
 Hermes: on the old machine run `hermes backup -o /mnt/FILES/Backups/hermes/hermes-backup-$(date +%Y%m%d-%H%M%S).zip`.
-Then here:
+The guided Hermes step offers it (with its date), another zip, or a fresh `hermes setup`.
+Outside the wizard:
 
 ```sh
 ./bootstrap.fish --only hermes

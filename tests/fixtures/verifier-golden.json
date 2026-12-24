@@ -1501,7 +1501,6 @@
   },
   "desktop:projects": {
    "depends": [
-    "git",
     "mise"
    ],
    "inputs": [
@@ -1841,8 +1840,6 @@
     "config/desktop/noctalia/.config/noctalia/plugins/screenshot/manifest.json",
     "config/desktop/noctalia/.config/noctalia/plugins/screenshot/preview.png",
     "config/desktop/noctalia/.config/noctalia/settings.json",
-    "config/desktop/noctalia/.local/state/noctalia/settings.toml",
-    "config/desktop/noctalia/.local/state/noctalia/state.toml",
     "config/desktop/qt6ct/.config/qt6ct/qt6ct.conf",
     "config/desktop/screen-themes/.config/quickshell/dotfiles-lock/LockContext.qml",
     "config/desktop/screen-themes/.config/quickshell/dotfiles-lock/LockSurface.qml",
@@ -2023,10 +2020,7 @@
     "login",
     "loginactivate",
     "shell",
-    "git",
-    "projects",
-    "repos",
-    "hermes"
+    "projects"
    ],
    "inputs": [
     "bootstrap.fish",
@@ -2139,8 +2133,6 @@
     "config/desktop/noctalia/.config/noctalia/plugins/screenshot/manifest.json",
     "config/desktop/noctalia/.config/noctalia/plugins/screenshot/preview.png",
     "config/desktop/noctalia/.config/noctalia/settings.json",
-    "config/desktop/noctalia/.local/state/noctalia/settings.toml",
-    "config/desktop/noctalia/.local/state/noctalia/state.toml",
     "config/desktop/qt6ct/.config/qt6ct/qt6ct.conf",
     "config/desktop/screen-themes/.config/quickshell/dotfiles-lock/LockContext.qml",
     "config/desktop/screen-themes/.config/quickshell/dotfiles-lock/LockSurface.qml",
@@ -3157,9 +3149,7 @@
     "sfplugins",
     "omp",
     "herdr",
-    "shell",
-    "git",
-    "repos"
+    "shell"
    ],
    "inputs": [
     "bootstrap.fish",

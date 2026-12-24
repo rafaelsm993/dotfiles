@@ -26,6 +26,37 @@ function have
     command -q $argv[1]
 end
 
+# Guided questions. DOTFILES_ANSWER_<id> answers one (tests, scripted runs);
+# otherwise they need a terminal, and a --dry-run never waits on one.
+#   set choice (ask_choice <id> "text" key=label key=label ...)   menu; status 1 = no terminal,
+#                                                                  130 = closed with q/Esc: stop the step
+#   ask_text <id> "prompt: "; and set value $DOTFILES_REPLY          one line of text
+function ask_choice --argument-names id text
+    set -l var DOTFILES_ANSWER_$id
+    if set -q $var
+        # "quit" stands for q/Esc in tests.
+        test "$$var" = quit; and return 130
+        echo $$var
+        return 0
+    end
+    test $DOTFILES_DRY_RUN -eq 1; and return 1
+    isatty stdin; or return 1
+    /usr/bin/python3 -B $REPO_ROOT/scripts/bootstrap/menu.py $text $argv[3..-1]
+end
+
+function ask_text --argument-names id prompt
+    set -g DOTFILES_REPLY
+    set -l var DOTFILES_ANSWER_$id
+    if set -q $var
+        set -g DOTFILES_REPLY $$var
+        return 0
+    end
+    test $DOTFILES_DRY_RUN -eq 1; and return 1
+    isatty stdin; or return 1
+    read -P $prompt -g DOTFILES_REPLY; or return 1
+    set -g DOTFILES_REPLY (string trim -- $DOTFILES_REPLY)
+end
+
 # Read a data file: strip comments and blank lines, trim whitespace.
 function read_list --argument-names path
     if not test -f $path
