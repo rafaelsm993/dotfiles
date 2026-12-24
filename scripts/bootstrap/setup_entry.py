@@ -82,11 +82,146 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
             return result
 
 
-def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, checkpoint=checkpoint_action):
+RESUME_MARKER = 'resume-at-login'
+
+
+def _drive_mount(repo):
+    """Mount point from scripts/apps-drive.conf (LABEL=FILES|/mnt/FILES|...), or None."""
+    try:
+        lines = (Path(repo) / 'scripts/apps-drive.conf').read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        line = line.strip()
+        if line and not line.startswith('#'):
+            fields = line.split('|')
+            return Path(fields[1]) if len(fields) > 1 and fields[1] else None
+    return None
+
+
+def move_to_drive(repo, journal, saved, *, home=None, mount=None, mounted=os.path.ismount,
+                  task_builder=None, out=print):
+    """Move a home-folder clone to <drive>/Projects/dotfiles, like the main PC has it.
+
+    Only once the apps-drive step made the drive mount at boot: config links into an
+    unmounted drive would break the desktop. Config links are pointed at the new place,
+    the old path becomes a link to it (for anything that saved it), and finished steps
+    stay done. Returns where the repo is now. Hold journal.locked().
+    """
+    import shutil
+    from setup_state import fingerprint
+    old = Path(repo)
+    home = Path(home) if home is not None else Path.home()
+    mount = Path(mount) if mount is not None else _drive_mount(old)
+    if (saved['tasks'].get('appsdrive', {}).get('status') != 'done' or mount is None or not mounted(mount)
+            or old.is_symlink()):
+        return old
+    old = old.resolve()
+    if old.is_relative_to(mount.resolve()):
+        return old
+    target = mount / 'Projects' / old.name
+    if target.exists() or target.is_symlink():
+        out(f'{target} already exists: the dotfiles stay in {old}.')
+        return old
+    if task_builder is None:
+        from setup_tasks import build_tasks
+        task_builder = build_tasks
+    selection = journal.root / 'selection.json'
+    before = {task.id: (task, fingerprint(task, old)) for task in task_builder(old, saved, selection)}
+
+    out(f'Moving the dotfiles to the {mount.name} drive: {target}')
+    staging = target.with_name(f'.{target.name}.moving')
+    try:
+        shutil.rmtree(staging, ignore_errors=True)
+        shutil.copytree(old, staging, symlinks=True)
+        os.rename(staging, target)
+    except OSError as error:
+        shutil.rmtree(staging, ignore_errors=True)
+        out(f'Could not copy them ({error.strerror}): they stay in {old}.')
+        return old
+    new = target.resolve()
+
+    # Config links: each file a stow package owns that points into the old clone.
+    for package in sorted(p for p in (new / 'config').glob('*/*') if p.is_dir()):
+        for rel in undo.stow_files(package):
+            link = home / rel
+            if not link.is_symlink():
+                continue
+            pointed = Path(os.path.normpath(link.parent / os.readlink(link)))
+            if not pointed.is_relative_to(old):
+                continue
+            fresh = link.with_name(f'.{link.name}.relink')
+            fresh.unlink(missing_ok=True)
+            fresh.symlink_to(os.path.relpath(new / pointed.relative_to(old), link.parent))
+            os.replace(fresh, link)
+
+    after = {task.id: task for task in task_builder(new, saved, selection)}
+    for ident, record in saved['tasks'].items():
+        if ident in before and ident in after and record.get('fingerprint') == before[ident][1]:
+            record['fingerprint'] = fingerprint(after[ident], new)
+    saved['repo'] = str(new)
+    journal.save(saved)
+
+    parked = old.with_name(f'.{old.name}.moved')
+    os.rename(old, parked)
+    old.symlink_to(new)
+    shutil.rmtree(parked, ignore_errors=True)
+    out(f'Done. {old} now points there; resume with {new}/bootstrap.sh --resume.')
+    return new
+
+
+def _reboot():
+    import subprocess
+    return subprocess.call(['systemctl', 'reboot'])
+
+
+def offer_reboot(repo, journal, reasons, *, left, ask=undo._ask, reboot=_reboot, out=print):
+    """Steps whose changes only apply after a reboot ran: ask, and reboot only on an explicit yes.
+
+    With steps still left, a one-shot marker makes the next login open a terminal that
+    continues (config/desktop/hypr/.local/bin/dotfiles-resume-at-login, run by Hyprland at start).
+    """
+    if not reasons:
+        return
+    out('Reboot needed so these take effect: ' + ', '.join(reasons) + '.')
+    if not ask('Reboot now?'):
+        out('Reboot when you can' + ('; then run ./bootstrap.sh --resume to continue.' if left else '.'))
+        return
+    if left:
+        marker = journal.root / RESUME_MARKER
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            stream.write(str(Path(repo).resolve()) + '\n')
+        out('After you log in again, a terminal opens and continues the setup (./bootstrap.sh --resume).')
+    reboot()
+
+
+def _reboot_reasons(before, saved):
+    import registry
+    steps = registry.load().steps
+    return [steps[ident].reboot for ident, record in saved['tasks'].items()
+            if ident in steps and steps[ident].reboot and record.get('status') == 'done'
+            and record.get('attempts', 0) > before.get(ident, 0)]
+
+
+def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, checkpoint=checkpoint_action,
+              reboot_offer=None, relocate=None):
     """Run the saved selection; handle the failure, sign-in and session menus. Returns the exit code, or
     'back' when you chose to go back to your choices. Hold journal.locked()."""
     if executor is None:
         executor = execute_saved
+    if reboot_offer is None:
+        reboot_offer = offer_reboot
+    if relocate is None:
+        relocate = move_to_drive
+    (journal.root / RESUME_MARKER).unlink(missing_ok=True)
+    before = {ident: record.get('attempts', 0) for ident, record in saved['tasks'].items()}
+
+    def finish(code):
+        if code != 130:
+            where = relocate(repo, journal, saved)
+            reboot_offer(where, journal, _reboot_reasons(before, saved), left=code != 0)
+        return code
     while True:
         try:
             code = executor(repo, journal, saved)
@@ -97,7 +232,7 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
             print('Selected setup verified. No session transition was performed.')
             print(f'Saved as generation {number}: ./bootstrap.sh --generations lists them, '
                   '--diff shows what changed since.')
-            return 0
+            return finish(0)
         if code == 1:
             task = next((name for name, value in saved['tasks'].items()
                          if value['status'] == 'failed'), 'installation')
@@ -127,7 +262,7 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
                 continue
         print(('Interrupted. ' if code == 130 else '') +
               'Progress saved. Resume manually with ./bootstrap.sh --resume')
-        return code
+        return finish(code)
 
 
 def execute_saved(repo, journal, data, *, task_builder=None, backend=None):

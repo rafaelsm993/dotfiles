@@ -663,6 +663,48 @@ Record all timings against Wave 0.
 - The agent may shut down the VM and revert it to `fresh-ssh` itself. `fresh-install` (no SSH) isn't used:
   scenario 6 runs on `fresh-ssh` with the FILES disk detached (`--config`, VM off) and reattached afterwards.
 
+**Wave 6 findings, first VM run (caab0c6, 2026-12-23 22:06–22:30):**
+- Times (log birth → last write): packages 93 s, aur 79 s, flatpak 104 s, sfplugins 71 s, login 34 s, repos 463 s
+  (mostly the GitHub sign-in and the failed clones); every other step under 16 s. The whole run up to `repos` took 8.5 min.
+- **Fixed: sudo asked in every system step, and `--resume` stopped at "authentication required".** This came from
+  Wave 2: each step ran in its own terminal session, and sudo caches the password per session. On resume the
+  `sudo -v` ran inside a step's session, so the Runner's check from our session never saw it.
+  - Steps now keep our session. Only their output goes through a pseudo-terminal, so logs, colours and progress
+    bars stay. Ctrl+C and typed answers go straight to the step.
+  - The `sudo -v` prompt goes to the real terminal (`StepLog.auth`).
+  - Steps with `interactive = true` (repos: curses picker + GitHub sign-in) run without a log.
+  - Checked in a real pty harness: the child has the same tty, `read` gets typed input, Ctrl+C returns 130.
+- **Fixed: page 7 ("Remove apps and extras") lagged.** Each keypress ran `pacman -Q` once for every removal
+  candidate; results are now cached per wizard.
+- **User decisions (2026-12-23), done:**
+  - **GitHub key import:** without `id_ed25519_github` in `<FILES>/Backups/ssh`, the git step asks for the path
+    to any existing private key (any name, e.g. on a USB stick; `DOTFILES_SSH_KEY` for scripts). It checks the key
+    with `ssh-keygen -l`, installs it as `~/.ssh/id_ed25519_github` (600, `.pub` 644, derived with
+    `ssh-keygen -y` when missing), and saves a copy in `<FILES>/Backups/ssh` (700/600), so later machines restore
+    it silently. Checked for real in a temp HOME, including a non-key file being rejected.
+    - `gh auth login` now passes `--skip-ssh-key`, so gh no longer makes the stray `~/.ssh/id_ed25519`.
+    - repos stops before the picker when the key is missing, and names the fix (`./bootstrap.fish --only git`).
+  - **Reboot:** steps with `reboot = "…"` in modules.toml (services: groups; shell: login shell; loginactivate:
+    login screen) that ran make the end of the run ask "Reboot now?" (y/N; Ctrl+C asks nothing).
+    - Yes with steps left writes a one-shot `resume-at-login` marker (0600, repo path). Hyprland's start hook runs
+      `dotfiles-resume-at-login`, which deletes the marker first and then opens WezTerm on `./bootstrap.sh --resume`.
+    - Yes with nothing left just reboots (`systemctl reboot`).
+    - No: says what waits for the reboot and how to continue.
+  - **Noctalia:** `settings.toml`/`state.toml` are no longer stow links (`STOW_IGNORE_ARGS` in lib.fish, mirrored
+    by `undo.APP_OWNED`).
+    - The stow phase turns old links into copies with the same content (no visible change on this PC), and
+      copies `settings.toml` once on a new machine. `state.toml` is Noctalia's alone.
+    - The repo copies stay where they are, so this PC's links keep working until its next stow. Delete the repo
+      `state.toml` once every machine has run stow.
+  - **Dotfiles move to FILES:** at the end of a run (not after Ctrl+C), `setup_entry.move_to_drive` moves a
+    home clone to `<drive>/Projects/dotfiles` once appsdrive is done (the drive mounts at boot). It copies to
+    a staging folder, repoints the stow links, keeps done steps done (recomputed fingerprints), saves the new
+    repo path in the journal, then replaces the old folder with a link to the new one. If a copy is already
+    on the drive, it stays put.
+- **Not checked:** `gh auth status` said the token was invalid after the reboot.
+- Gate after all fixes: fish `# pass 53`, Python `Ran 516 … OK (skipped=1)`.
+- **Next:** the user commits and pushes; revert the VM to `fresh-ssh` and run the scenarios again.
+
 ## Risks and trade-offs
 
 - **Python becomes required before fish runs the order.** It's already required by the wizard. Wave 1 Step 4

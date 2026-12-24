@@ -56,6 +56,8 @@ hl.on("hyprland.start", function ()
   -- OBS waits in the tray with the replay buffer on, so Shift+Alt+F2 always has the last 20 s.
   hl.exec_cmd("command -v obs-replay >/dev/null && flatpak run --branch=stable --arch=x86_64 --command=obs com.obsproject.Studio --startreplaybuffer --minimize-to-tray --disable-shutdown-check")
   hl.exec_cmd("command -v obs-rec-overlay >/dev/null && obs-rec-overlay")
+  -- After "Reboot now?" in ./bootstrap.sh with steps left: open a terminal that continues it (one-shot).
+  hl.exec_cmd("command -v dotfiles-resume-at-login >/dev/null && dotfiles-resume-at-login")
 end)
 
 

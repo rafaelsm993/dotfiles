@@ -64,6 +64,25 @@ class StepLogs(unittest.TestCase):
         self.log.step(task('npm'), 1, 1)
         self.assertEqual(self.log(('sh', '-c', 'kill -INT $$')), 130)
 
+    def test_a_step_stays_in_the_callers_terminal_session(self):
+        # sudo caches the password per terminal session: a step in its own session
+        # asked for it again in every system step, and --resume's sudo -v never stuck.
+        self.log.step(task('packages'), 1, 1)
+        self.assertEqual(self.log(('sh', '-c', 'test -t 1 && set -- $(ps -o sid= -p $$) && echo "sid=$1"')), 0)
+        self.assertEqual(self.log.tail('packages'), [f'sid={os.getsid(0)}'])
+
+    def test_interactive_steps_run_straight_on_the_terminal_without_a_log(self):
+        # repos draws a curses picker and runs the GitHub sign-in: it needs the real terminal.
+        self.log.step(task('repos'), 1, 1)
+        self.assertEqual(self.log(('sh', '-c', 'exit 0')), 0)
+        self.assertFalse((self.root / 'repos.log').exists())
+        self.assertIn('no log', self.out.getvalue())
+
+    def test_auth_commands_run_on_the_real_terminal_not_the_log(self):
+        self.log.step(task('packages'), 1, 1)
+        self.assertEqual(self.log.auth(('sh', '-c', 'echo prompt-here')), 0)
+        self.assertEqual(self.log.tail('packages'), [])
+
     def test_missing_program_is_a_failure_not_a_crash(self):
         self.log.step(task('npm'), 1, 1)
         self.assertEqual(self.log(('/nonexistent/program',)), 127)
@@ -75,6 +94,35 @@ class StepLogs(unittest.TestCase):
 
     def test_unknown_step_has_no_lines(self):
         self.assertEqual(self.log.tail('never-ran'), [])
+
+
+class RunnerAuth(unittest.TestCase):
+    def test_runner_sends_the_auth_command_to_backend_auth(self):
+        import setup_state as state
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            journal = state.Journal(repo)
+            data = state.new_state(repo, 'desktop', [])
+            ok = [False]
+            calls = []
+
+            class Backend:
+                def step(self, task, index, total):
+                    pass
+
+                def auth(self, argv):
+                    calls.append(('auth', argv))
+                    ok[0] = True
+                    return 0
+
+                def __call__(self, argv):
+                    calls.append(('run', argv))
+                    return 0
+            auth = state.Auth(lambda: ok[0], ('sudo', '-v'))
+            with journal.locked():
+                runner = state.Runner(journal, data, backend=Backend())
+                self.assertEqual(runner.run([state.Task('packages', ('fake',), lambda: True, auth=auth)]), 0)
+            self.assertEqual(calls, [('auth', ('sudo', '-v')), ('run', ('fake',))])
 
 
 class RunnerAnnouncesSteps(unittest.TestCase):

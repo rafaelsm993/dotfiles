@@ -24,6 +24,8 @@ class Step:
     rerun: bool = False
     depends: tuple = ()
     system: bool = False
+    interactive: bool = False
+    reboot: str | None = None  # what only applies after a reboot; the end of the run offers one  # needs the real terminal (curses picker, sign-in): run without a log
     home: tuple = ()
     undo_note: str | None = None
     verify: tuple = ()        # commands that must all exit 0 ({home}, {repo})

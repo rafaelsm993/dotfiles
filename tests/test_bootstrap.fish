@@ -280,6 +280,41 @@ function test_git_phase_restores_github_ssh_key_from_the_drive
     assert_contains 'dotfiles-ssh-keys remember' $out
 end
 
+function test_git_phase_imports_a_key_from_any_path_and_backs_it_up
+    set -l dir (mktemp -d -t dotfiles-key.XXXXXXXX)
+    set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
+    echo fixture >$dir/my-old-key
+    echo fixture-pub >$dir/my-old-key.pub
+    set -l out (env DOTFILES_SSH_KEY=$dir/my-old-key DOTFILES_SSH_BACKUP=$backup fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only git 2>&1)
+    rm -rf $dir $backup
+    assert_contains "install -D -m 600 $dir/my-old-key $HOME/.ssh/id_ed25519_github" $out; or return 1
+    assert_contains "install -m 644 $dir/my-old-key.pub $HOME/.ssh/id_ed25519_github.pub" $out; or return 1
+    # A copy on the FILES drive: the next machines restore it without asking.
+    assert_contains "install -m 600 $HOME/.ssh/id_ed25519_github $backup/id_ed25519_github" $out; or return 1
+    assert_contains "install -m 644 $HOME/.ssh/id_ed25519_github.pub $backup/id_ed25519_github.pub" $out
+end
+
+function test_noctalia_owns_its_runtime_settings_instead_of_the_repo
+    set -l pkg $REPO_ROOT/config/desktop/noctalia/.local/state/noctalia
+    set -l home (mktemp -d -t dotfiles-home.XXXXXXXX)
+    mkdir -p $home/.local/state/noctalia
+    ln -s $pkg/settings.toml $home/.local/state/noctalia/settings.toml
+    ln -s $pkg/state.toml $home/.local/state/noctalia/state.toml
+    set -l out (env HOME=$home fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only stow 2>&1)
+    set -l fresh (mktemp -d -t dotfiles-home.XXXXXXXX)
+    set -l seeded (env HOME=$fresh fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only stow 2>&1)
+    rm -rf $home $fresh
+    # Old links become the user's own copies, content kept.
+    assert_contains "cp --remove-destination $pkg/settings.toml $home/.local/state/noctalia/settings.toml" $out; or return 1
+    assert_contains "cp --remove-destination $pkg/state.toml $home/.local/state/noctalia/state.toml" $out; or return 1
+    # A new machine gets settings.toml copied once; state.toml is Noctalia's alone.
+    assert_contains "install -D -m 644 $pkg/settings.toml $fresh/.local/state/noctalia/settings.toml" $seeded; or return 1
+    if string match -q -- "*$fresh/.local/state/noctalia/state.toml*" $seeded
+        echo '    state.toml must not be seeded'
+        return 1
+    end
+end
+
 function test_keyring_tools_are_desktop_packages
     grep -Fxq libsecret $REPO_ROOT/scripts/packages-desktop.txt; or return 1
     grep -Fxq gnome-keyring $REPO_ROOT/scripts/packages-desktop.txt
@@ -288,7 +323,8 @@ end
 function test_git_phase_explains_a_missing_github_key
     set -l out (_boot --dry-run --profile desktop --only git)
     assert_contains 'no GitHub SSH key' $out; or return 1
-    assert_contains 'Backups/ssh' $out
+    assert_contains 'Backups/ssh' $out; or return 1
+    assert_contains 'path to your existing key' $out
 end
 
 function test_ssh_config_is_stowed_on_both_profiles

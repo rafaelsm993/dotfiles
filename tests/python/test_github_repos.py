@@ -1,6 +1,8 @@
 """Your GitHub repositories: guided sign-in, then a picker of the signed-in
 user's own repos (private included). Nothing private lives in the public repo."""
+import io
 import json
+from contextlib import redirect_stdout
 import os
 from pathlib import Path
 import subprocess
@@ -56,6 +58,8 @@ class Flow(unittest.TestCase):
         self.state = self.tmp / 'state'
         self.known = self.tmp / 'projects.txt'
         self.known.write_text('dotfiles|me/dotfiles||\n')
+        self.key = self.tmp / 'id_ed25519_github'
+        self.key.write_text('fixture')
         self.menus, self.offered = [], []
 
     def run_flow(self, gh, *, menu='signin', pick=None, remember=None):
@@ -68,7 +72,7 @@ class Flow(unittest.TestCase):
             return pick
         return github_repos.run(root=self.root, known=self.known, state=self.state,
                                 remember=remember or self.tmp / 'remember.txt',
-                                gh=gh, menu=menu_fn, picker=picker)
+                                gh=gh, menu=menu_fn, picker=picker, key=self.key)
 
     def test_not_signed_in_explains_and_offers_browser_sign_in_or_skip(self):
         gh = Gh()
@@ -77,7 +81,18 @@ class Flow(unittest.TestCase):
         self.assertIn('private', text)
         self.assertIn('never sees your password', text)
         self.assertEqual([key for key, _ in options], ['signin', 'skip'])
-        self.assertIn(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--web'], gh.calls)
+        # --skip-ssh-key: gh must not make a second key; ~/.ssh/config pins id_ed25519_github.
+        self.assertIn(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh',
+                       '--skip-ssh-key', '--web'], gh.calls)
+
+    def test_missing_github_key_stops_before_the_picker_with_the_fix(self):
+        self.key.unlink()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.run_flow(Gh(signed_in=True), pick=['me/journal']), 1)
+        self.assertEqual(self.offered, [])
+        self.assertIn('./bootstrap.fish --only git', out.getvalue())
+        self.assertFalse(github_repos.decided(self.state))
 
     def test_already_signed_in_goes_straight_to_the_picker(self):
         gh = Gh(signed_in=True)

@@ -325,5 +325,17 @@ class Contract(unittest.TestCase):
                 self.assertNotIn('.ssh', path)
 
 
+
+class AppOwnedFiles(unittest.TestCase):
+    def test_noctalia_runtime_settings_are_not_stow_links(self):
+        files = {str(p) for p in undo.stow_files(ROOT / 'config/desktop/noctalia')}
+        self.assertNotIn('.local/state/noctalia/settings.toml', files)
+        self.assertNotIn('.local/state/noctalia/state.toml', files)
+        self.assertIn('.config/noctalia/config.toml', files)
+
+    def test_fish_and_python_skip_the_same_files(self):
+        lib = (ROOT / 'scripts/lib.fish').read_text()
+        self.assertIn(undo.APP_OWNED.pattern, lib)
+
 if __name__ == '__main__':
     unittest.main()

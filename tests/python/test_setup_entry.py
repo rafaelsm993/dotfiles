@@ -133,5 +133,154 @@ class Entry(unittest.TestCase):
                     entry.execute_saved(ROOT, journal, data, task_builder=forbidden, backend=forbidden)
 
 
+
+class RebootOffer(unittest.TestCase):
+    """After a step that only applies after a reboot ran: ask, reboot on yes, continue at the next login."""
+
+    def run_saved(self, code, ran, *, yes, failure='save'):
+        entry = importlib.import_module('setup_entry')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        journal = Journal(Path(directory.name) / 'state')
+        saved = new_state(ROOT, 'desktop', [])
+        asked, rebooted, out = [], [], []
+
+        def execute(repo, locked, data):
+            for step in ran:
+                data['tasks'][step] = dict(status='done', attempts=1)
+            if code == 1:
+                data['tasks']['repos'] = dict(status='failed', attempts=1)
+            return code
+
+        def offer(*args, **kwargs):
+            return entry.offer_reboot(*args, ask=lambda q: asked.append(q) or yes,
+                                      reboot=lambda: rebooted.append(True), out=out.append, **kwargs)
+        with journal.locked():
+            result = entry.run_saved(ROOT, journal, saved, executor=execute,
+                                     failure=lambda *a, **k: failure, reboot_offer=offer)
+        self.marker = journal.root / 'resume-at-login'
+        return result, asked, rebooted, '\n'.join(out)
+
+    def test_no_reboot_step_ran_means_no_question(self):
+        _, asked, rebooted, _ = self.run_saved(0, ['packages'], yes=True)
+        self.assertEqual((asked, rebooted), ([], []))
+
+    def test_finished_run_reboots_on_yes_without_a_login_resume(self):
+        _, asked, rebooted, text = self.run_saved(0, ['services', 'shell'], yes=True)
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(rebooted, [True])
+        self.assertIn('groups', text)
+        self.assertFalse(self.marker.exists())
+
+    def test_steps_left_arm_a_one_shot_resume_at_the_next_login(self):
+        result, _, rebooted, text = self.run_saved(1, ['loginactivate'], yes=True)
+        self.assertEqual(rebooted, [True])
+        self.assertEqual(self.marker.read_text().strip(), str(ROOT))
+        self.assertEqual(self.marker.stat().st_mode & 0o777, 0o600)
+        self.assertIn('continues the setup', text)
+
+    def test_saying_no_says_what_waits_for_the_reboot_and_how_to_continue(self):
+        _, _, rebooted, text = self.run_saved(1, ['services'], yes=False)
+        self.assertEqual(rebooted, [])
+        self.assertFalse(self.marker.exists())
+        self.assertIn('./bootstrap.sh --resume', text)
+
+    def test_reboot_offer_gets_the_path_after_the_move(self):
+        entry = importlib.import_module('setup_entry')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        journal = Journal(Path(directory.name) / 'state')
+        seen = []
+        with journal.locked():
+            entry.run_saved(ROOT, journal, new_state(ROOT, 'desktop', []), executor=lambda *a: 1,
+                            failure=lambda *a, **k: 'save', relocate=lambda *a: Path('/mnt/FILES/Projects/dotfiles'),
+                            reboot_offer=lambda repo, *a, **k: seen.append(repo))
+        self.assertEqual(seen, [Path('/mnt/FILES/Projects/dotfiles')])
+
+    def test_interrupt_asks_nothing(self):
+        _, asked, _, _ = self.run_saved(130, ['services'], yes=True)
+        self.assertEqual(asked, [])
+
+    def test_login_resume_script_is_one_shot_and_hyprland_runs_it_at_start(self):
+        script = ROOT / 'config/desktop/hypr/.local/bin/dotfiles-resume-at-login'
+        self.assertTrue(os.access(script, os.X_OK))
+        text = script.read_text()
+        self.assertIn('rm -f "$marker"', text)
+        self.assertLess(text.index('rm -f "$marker"'), text.index('exec '))
+        lua = (ROOT / 'config/desktop/hypr/.config/hypr/hyprland.lua').read_text()
+        start = lua[lua.index('hl.on("hyprland.start"'):]
+        self.assertIn('dotfiles-resume-at-login', start[:start.index('end)')])
+
+
+class MoveToDrive(unittest.TestCase):
+    """A clone in the home folder moves to <FILES>/Projects/dotfiles once the drive mounts at boot."""
+
+    def setUp(self):
+        self.entry = importlib.import_module('setup_entry')
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        self.home, self.mnt = base / 'home', base / 'mnt'
+        self.old = self.home / 'Projects/dotfiles'
+        (self.old / 'config/shell/foo/.config/foo').mkdir(parents=True)
+        (self.old / 'config/shell/foo/.config/foo/a.conf').write_text('a')
+        (self.old / 'bootstrap.sh').write_text('#!/bin/sh\n')
+        (self.mnt / 'Projects').mkdir(parents=True)
+        link = self.home / '.config/foo/a.conf'
+        link.parent.mkdir(parents=True)
+        link.symlink_to(os.path.relpath(self.old / 'config/shell/foo/.config/foo/a.conf', link.parent))
+        self.link = link
+        self.journal = Journal(base / 'state')
+        self.saved = new_state(self.old, 'desktop', [])
+        self.saved['tasks'] = dict(appsdrive=dict(status='done', attempts=1))
+
+    def tasks(self, repo, data, target):
+        return [Task('appsdrive', ('fish', str(Path(repo) / 'bootstrap.fish')), selection=(),
+                     verify=lambda: True, inputs=('bootstrap.sh',))]
+
+    def move(self, mounted=True):
+        from setup_state import fingerprint
+        self.saved['tasks']['appsdrive']['fingerprint'] = fingerprint(self.tasks(self.old, None, None)[0], self.old)
+        out = []
+        with self.journal.locked():
+            self.journal.save(self.saved)
+            repo = self.entry.move_to_drive(self.old, self.journal, self.saved, home=self.home, mount=self.mnt,
+                                            mounted=lambda path: mounted, task_builder=self.tasks, out=out.append)
+        return repo, '\n'.join(out)
+
+    def test_moves_relinks_and_keeps_finished_steps_done(self):
+        from setup_state import fingerprint
+        repo, text = self.move()
+        new = (self.mnt / 'Projects/dotfiles').resolve()
+        self.assertEqual(Path(repo).resolve(), new)
+        self.assertTrue((new / 'bootstrap.sh').is_file())
+        self.assertTrue(self.old.is_symlink())            # old path still works for anything that saved it
+        self.assertEqual(self.old.resolve(), new)
+        self.assertEqual(self.link.resolve(), new / 'config/shell/foo/.config/foo/a.conf')
+        # Points straight at the drive, not through the compatibility link.
+        target = os.path.normpath(os.path.join(self.link.parent, os.readlink(self.link)))
+        self.assertTrue(target.startswith(str(new) + '/'), target)
+        loaded = self.journal.load(new)
+        self.assertEqual(loaded['repo'], str(new))
+        self.assertEqual(loaded['tasks']['appsdrive']['fingerprint'], fingerprint(self.tasks(new, None, None)[0], new))
+        self.assertIn(str(new), text)
+
+    def test_stays_put_until_the_drive_mounts_at_boot(self):
+        self.saved['tasks']['appsdrive']['status'] = 'pending'
+        repo, _ = self.move()
+        self.assertEqual(repo, self.old)
+        self.assertFalse(self.old.is_symlink())
+
+    def test_stays_put_when_the_drive_is_not_mounted(self):
+        repo, _ = self.move(mounted=False)
+        self.assertEqual(repo, self.old)
+
+    def test_a_copy_already_on_the_drive_is_never_overwritten(self):
+        (self.mnt / 'Projects/dotfiles').mkdir()
+        repo, text = self.move()
+        self.assertEqual(repo, self.old)
+        self.assertEqual(list((self.mnt / 'Projects/dotfiles').iterdir()), [])
+        self.assertIn('already', text)
+
 if __name__ == '__main__':
     unittest.main()

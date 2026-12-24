@@ -14,6 +14,9 @@
 #   home      paths in ~ the step changes, for undo; a trailing / watches the whole
 #             folder ("@stow" = the stowed links)
 #   undo_note what undo does NOT revert, shown on the undo screen
+#   interactive  needs the real terminal (a curses picker, a sign-in): runs without a log
+#   reboot    what only takes effect after a reboot; when the step ran, the end of the
+#             run asks "Reboot now?" (and continues at the next login if steps are left)
 #   verify    commands that must all exit 0 for the step to count as done;
 #             {home}/{repo} expand, each in its own argument (never inside a script)
 #   verify_each  one command per selected row of the step's list ({row})
@@ -154,6 +157,7 @@ verify = [["rustup", "run", "stable", "rustc", "--version"], ["rustup", "run", "
 [[step]]
 id = "services"
 title = "System services and groups"
+reboot = "your new groups (libvirt, docker)"
 why = "Enables services (Docker, libvirt...) and adds you to their groups."
 backend = "desktop"
 profiles = ["desktop"]
@@ -238,6 +242,7 @@ inputs = ["scripts/login-theme-select", "scripts/bootstrap/defaults.json", "apps
 [[step]]
 id = "loginactivate"
 title = "Use the themed login screen"
+reboot = "the new login screen"
 why = "Switches SDDM to the themed login screen from the next boot; never restarts your session."
 backend = "login"
 profiles = ["desktop"]
@@ -250,6 +255,7 @@ inputs = ["scripts/login-theme-select", "scripts/bootstrap/defaults.json", "apps
 [[step]]
 id = "shell"
 title = "Default shell"
+reboot = "fish as your login shell"
 why = "Makes fish your login shell."
 backend = "shell"
 profiles = ["desktop", "wsl"]
@@ -282,6 +288,7 @@ inputs = ["scripts/apps-drive.conf"]
 [[step]]
 id = "repos"
 title = "Your GitHub repositories"
+interactive = true
 why = "Sign in to GitHub, then pick which of your own repos (private ones too) to clone."
 backend = "projects"
 profiles = ["desktop", "wsl"]

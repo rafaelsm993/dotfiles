@@ -118,7 +118,18 @@ function github_ssh
         run chmod 700 $HOME/.ssh
         log_ok "GitHub SSH key restored from $backup"
     else
-        log_warn "no GitHub SSH key: put $name and $name.pub in <FILES>/Backups/ssh (docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key'), then re-run --only git"
+        set -l source
+        set -q DOTFILES_SSH_KEY; and set source $DOTFILES_SSH_KEY
+        if test -z "$source"; and test $DOTFILES_DRY_RUN -eq 0; and isatty stdin
+            log_info "No GitHub SSH key yet. Already have one? Any file name works, e.g. on a USB stick."
+            read -P "   path to your existing key (Enter to skip): " source
+            set source (string replace -r '^~' -- $HOME $source)
+        end
+        if test -n "$source"
+            github_ssh_import $source $key $backup; or return 1
+        else
+            log_warn "no GitHub SSH key: re-run --only git and give the path to your existing key, or put $name and $name.pub in <FILES>/Backups/ssh (docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key')"
+        end
     end
 
     set -l known $HOME/.ssh/known_hosts
@@ -146,6 +157,41 @@ end
 # Remember the key passphrase in the login keyring (unlocked by
 # pam_gnome_keyring at the SDDM login) and load it at every login, so git never
 # asks again - not per command, not after a reboot.
+# Install any existing private key as the GitHub key and keep a copy on the
+# FILES drive (<FILES>/Backups/ssh), so later machines restore it without asking.
+function github_ssh_import --argument-names source key backup
+    if not test -f $source
+        log_error "not a file: $source"
+        return 1
+    end
+    if test $DOTFILES_DRY_RUN -eq 0; and not ssh-keygen -l -f $source >/dev/null 2>&1
+        log_error "not an SSH private key: $source"
+        return 1
+    end
+    run install -D -m 600 $source $key; or return 1
+    if test -f $source.pub
+        run install -m 644 $source.pub $key.pub; or return 1
+    else if test $DOTFILES_DRY_RUN -eq 1
+        log_info "would write $key.pub with ssh-keygen -y"
+    else
+        log_info "no $source.pub next to it: reading the public half (asks the key's passphrase)"
+        if not ssh-keygen -y -f $key >$key.pub
+            rm -f $key $key.pub
+            log_error "could not read the key; nothing imported"
+            return 1
+        end
+        chmod 644 $key.pub
+    end
+    run chmod 700 $HOME/.ssh
+    log_ok "GitHub SSH key imported from $source"
+    if test -n "$backup"
+        run install -d -m 700 $backup; or return 1
+        run install -m 600 $key $backup/id_ed25519_github; or return 1
+        run install -m 644 $key.pub $backup/id_ed25519_github.pub; or return 1
+        log_ok "copy saved in $backup: the next machines restore it automatically"
+    end
+end
+
 function github_ssh_keyring --argument-names key
     run systemctl --user enable dotfiles-ssh-keys.service
     set -l tool $HOME/.local/bin/dotfiles-ssh-keys

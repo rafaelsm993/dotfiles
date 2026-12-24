@@ -1,22 +1,24 @@
 """Per-step header and private log, with the step's output still live on screen.
 
-Steps are interactive (sudo prompts, gh sign-in, yay), so they keep the real
-terminal: the command runs on a pseudo-terminal whose output is copied both to
-the screen and to <state>/logs/<step>.log (mode 0600, last 3 runs kept).
-Typed input is forwarded to the step. Visible answers appear in the log exactly
-as on screen; password prompts turn echo off, so a typed password never does.
+A step's output goes through a pseudo-terminal (so colours and progress bars
+stay) and is copied both to the screen and to <state>/logs/<step>.log (mode
+0600, last 3 runs kept). Its keyboard is still the real terminal, and it stays
+in our terminal session: sudo caches the password per session, so it asks once
+for the whole setup, and sudo/ssh prompts read the real keyboard. Typed
+passwords never reach the log (they aren't echoed through the pseudo-terminal).
+Steps marked interactive in modules.toml (the repos picker and GitHub sign-in)
+run straight on the terminal, without a log.
 """
 import errno
 import fcntl
 import os
 from pathlib import Path
-import pty
+import subprocess
 import re
 import select
 import signal
 import sys
 import termios
-import tty
 
 KEEP = 3
 ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78DEHMc]')
@@ -44,9 +46,13 @@ def tail(root, step, count=15):
 
 
 def _titles():
+    return {s.id: (s.title, s.why) for s in _steps().values()}
+
+
+def _steps():
     try:
         import registry
-        return {s.id: (s.title, s.why) for s in registry.load().steps.values()}
+        return registry.load().steps
     except (ImportError, OSError, ValueError):
         return {}
 
@@ -67,7 +73,9 @@ class StepLog:
         self.root = Path(root)
         self.out = out or sys.stdout
         self.screen = screen or (lambda data: os.write(sys.stdout.fileno(), data))
-        self.titles = _titles()
+        steps = _steps()
+        self.titles = {s.id: (s.title, s.why) for s in steps.values()}
+        self.interactive = {s.id for s in steps.values() if s.interactive}
         self.current = None
 
     def tail(self, step, count=15):
@@ -89,9 +97,18 @@ class StepLog:
         lines = [f'\n{start}{head}{"─" * max(4, 60 - len(head))}{end}']
         if why:
             lines.append(f'   {why}')
-        lines.append(f'   Log: {path}')
+        if task.id in self.interactive:
+            self.current = None
+            lines.append('   Runs straight in this terminal (no log).')
+        else:
+            lines.append(f'   Log: {path}')
         self.out.write('\n'.join(lines) + '\n\n')
         self.out.flush()
+
+    def auth(self, argv):
+        """Password prompts (sudo -v) talk to the real terminal and never go to a log."""
+        from setup_state import terminal_backend
+        return terminal_backend(argv)
 
     def __call__(self, argv):
         if self.current is None:
@@ -105,57 +122,63 @@ class StepLog:
 
 
 def _run_on_pty(argv, copy):
+    """Run argv with stdout/stderr on a new pseudo-terminal and copy what it prints.
+
+    No new session: the step keeps our controlling terminal and process group, so
+    sudo reuses the password typed for this setup, /dev/tty prompts (sudo, ssh)
+    and stdin read the real keyboard, and Ctrl+C reaches the step directly.
+    """
     try:
-        pid, master = pty.fork()
+        master, slave = os.openpty()
     except OSError:
         return 127
-    if pid == 0:
-        try:
-            os.execvp(argv[0], argv)
-        except OSError:
-            os._exit(127)
-    stdin = sys.stdin.fileno() if sys.stdin and sys.stdin.isatty() else None
-    saved = termios.tcgetattr(stdin) if stdin is not None else None
+    try:
+        size = fcntl.ioctl(sys.stdout.fileno(), termios.TIOCGWINSZ, b'\0' * 8)
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, size)
+    except (OSError, ValueError, AttributeError):
+        pass
 
     def resize(*_):
         try:
             size = fcntl.ioctl(sys.stdout.fileno(), termios.TIOCGWINSZ, b'\0' * 8)
             fcntl.ioctl(master, termios.TIOCSWINSZ, size)
-        except OSError:
+        except (OSError, ValueError):
             pass
-    resize()
+    try:
+        process = subprocess.Popen(list(argv), stdout=slave, stderr=slave, close_fds=True)
+    except OSError:
+        os.close(master)
+        return 127
+    finally:
+        os.close(slave)
     old_winch = signal.signal(signal.SIGWINCH, resize)
     try:
-        if saved is not None:
-            tty.setraw(stdin)  # keys (incl. Ctrl+C) go to the step, not to us
         while True:
             try:
-                ready, _, _ = select.select([master] + ([stdin] if stdin is not None else []), [], [])
+                ready, _, _ = select.select([master], [], [])
             except InterruptedError:
                 continue
-            if master in ready:
-                try:
-                    data = os.read(master, 65536)
-                except OSError as error:
-                    if error.errno != errno.EIO:
-                        raise
-                    data = b''
-                if not data:
-                    break
-                copy(data)
-            if stdin is not None and stdin in ready:
-                data = os.read(stdin, 1024)
-                if data:
-                    os.write(master, data)
-                else:
-                    stdin = None
+            try:
+                data = os.read(master, 65536)
+            except OSError as error:
+                if error.errno != errno.EIO:
+                    raise
+                data = b''
+            if not data:
+                break
+            copy(data)
     except KeyboardInterrupt:
-        os.kill(pid, signal.SIGINT)
+        try:
+            process.send_signal(signal.SIGINT)
+        except OSError:
+            pass
     finally:
-        if saved is not None:
-            termios.tcsetattr(sys.stdin.fileno(), termios.TCSAFLUSH, saved)
         signal.signal(signal.SIGWINCH, old_winch)
         os.close(master)
-    _, status = os.waitpid(pid, 0)
-    code = os.waitstatus_to_exitcode(status)
+    while True:
+        try:
+            code = process.wait()
+            break
+        except KeyboardInterrupt:
+            continue
     return 128 - code if code < 0 else code

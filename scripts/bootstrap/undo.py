@@ -74,6 +74,8 @@ def scan(specs):
 STOW_IGNORE = re.compile(r'RCS|.+,v|CVS|\.#.+|\.cvsignore|\.svn|_darcs|\.hg|\.git|\.gitignore|\.gitmodules|'
                          r'.+~|#.*#|__pycache__|.+\.py[co]')
 STOW_IGNORE_TOP = re.compile(r'README.*|LICENSE.*|COPYING')
+# Files the app rewrites at runtime: seeded once, never linked (STOW_IGNORE_ARGS in scripts/lib.fish).
+APP_OWNED = re.compile(r'^\.local/state/noctalia/(settings|state)\.toml$')
 
 
 def stow_files(package):
@@ -83,7 +85,8 @@ def stow_files(package):
         rel_top = Path(top).relative_to(package)
         dirs[:] = sorted(d for d in dirs if not STOW_IGNORE.fullmatch(d))
         for name in sorted(files):
-            if STOW_IGNORE.fullmatch(name) or (rel_top == Path('.') and STOW_IGNORE_TOP.fullmatch(name)):
+            if (STOW_IGNORE.fullmatch(name) or (rel_top == Path('.') and STOW_IGNORE_TOP.fullmatch(name)) or
+                    APP_OWNED.search(str(rel_top / name))):
                 continue
             found.append(rel_top / name)
     return found

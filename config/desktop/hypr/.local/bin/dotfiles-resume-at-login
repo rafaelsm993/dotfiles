@@ -1,0 +1,10 @@
+#!/bin/sh
+# One-shot: when you answer "Reboot now?" at the end of ./bootstrap.sh with steps still
+# left, it leaves this marker; the first Hyprland start afterwards opens a terminal that
+# continues the setup. The marker is removed first, so a failing run never loops.
+marker="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/bootstrap/resume-at-login"
+[ -f "$marker" ] || exit 0
+repo=$(head -n 1 "$marker")
+rm -f "$marker"
+[ -x "$repo/bootstrap.sh" ] || exit 0
+exec wezterm start --cwd "$repo" -- "$repo/bootstrap.sh" --resume

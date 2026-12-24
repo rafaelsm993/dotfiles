@@ -45,7 +45,7 @@ function phase_verify
             set failures (math $failures + 1)
             continue
         end
-        set -l pending (stow -n -v --no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[co]$' --target=$HOME --dir=$dir $l 2>&1 | string match -r '^LINK: .*')
+        set -l pending (stow -n -v --no-folding $STOW_IGNORE_ARGS --target=$HOME --dir=$dir $l 2>&1 | string match -r '^LINK: .*')
         set -l blocked (stow_conflicts $dir $HOME $l)
         if test (count $pending) -eq 0; and test (count $blocked) -eq 0
             log_ok "$l fully stowed"

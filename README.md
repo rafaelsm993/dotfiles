@@ -357,8 +357,11 @@ Stowed by bootstrap in WSL: `fish`, `nvim`, `fastfetch`, `mise`, `herdr`, `yazi`
 **Not** stowed in WSL — `wezterm` (runs on the Windows host, its config is copied),
 `hypr`, `noctalia`, `uwsm`, `gtk`, `qt6ct`, `swash`, `mangohud`, `wallpapers`, `bruno`, `hardware-hubs`, `keymap-sheet`, `screen-themes`, `obs`, `vivaldi` (desktop only).
 
-Noctalia writes its settings (`~/.local/state/noctalia/settings.toml`, `state.toml`) through the stow
-symlinks, so every change made in its settings panel shows up in `git status` here.
+Noctalia rewrites `~/.local/state/noctalia/settings.toml` and `state.toml` at runtime (per-monitor
+entries, applied themes), so they are not stow links: the stow phase copies `settings.toml` from
+`config/desktop/noctalia/.local/state/noctalia/` once, when it is missing, and Noctalia owns it after
+that. Links from older setups are turned into copies with their content kept. To share a settings
+change with your other machines, copy the file back into that folder and commit it.
 
 ---
 

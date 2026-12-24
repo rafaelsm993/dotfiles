@@ -82,8 +82,14 @@ end
 
 # Paths (relative to $target) that would block `stow $pkg`: real files or
 # foreign symlinks. Parsed from stow's dry-run conflict report.
+# What stow never links: Python caches, and files an app rewrites at runtime
+# (Noctalia's settings/state: seeded once by phase_stow, then the app's own).
+# Same list as APP_OWNED in scripts/bootstrap/undo.py.
+set -g STOW_IGNORE_ARGS --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[co]$' \
+    --ignore='^\.local/state/noctalia/(settings|state)\.toml$'
+
 function stow_conflicts --argument-names dir target pkg
-    set -l out (stow -n --no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[co]$' --target=$target --dir=$dir $pkg 2>&1)
+    set -l out (stow -n --no-folding $STOW_IGNORE_ARGS --target=$target --dir=$dir $pkg 2>&1)
     string match -rg 'over existing (?:non-directory |directory )?target (\S+)' -- $out
     string match -rg 'existing target is not owned by stow: (\S+)' -- $out
     return 0

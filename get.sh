@@ -4,7 +4,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/rafaelsm993/dotfiles/main/get.sh | sh
 #
 # 1. If the FILES data drive exists but isn't mounted, mount it (sudo once).
-# 2. Use the dotfiles on that drive; with no drive, clone them from GitHub.
+# 2. Use the dotfiles on that drive; else clone them from GitHub into ~/Projects.
+#    A home clone moves to <drive>/Projects/dotfiles at the end of the setup, once
+#    the drive mounts at boot (setup_entry.move_to_drive).
 # 3. Start the guided setup (./bootstrap.sh), reading answers from the terminal.
 # Arguments are passed through: ... | sh -s -- --resume
 set -eu

@@ -141,7 +141,10 @@ def curses_menu(text, options):
         return 'save'
 
 
-def run(*, root, known, state, remember, gh=_run, menu=curses_menu, picker=curses_picker):
+KEY = Path.home() / '.ssh/id_ed25519_github'
+
+
+def run(*, root, known, state, remember, gh=_run, menu=curses_menu, picker=curses_picker, key=KEY):
     root, remember = Path(root), Path(remember)
     if gh(['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True).returncode != 0:
         choice = menu(EXPLANATION, OPTIONS)
@@ -151,10 +154,18 @@ def run(*, root, known, state, remember, gh=_run, menu=curses_menu, picker=curse
             return 0
         if choice != 'signin':
             return 130
-        gh(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--web'])
+        # --skip-ssh-key: gh would otherwise make ~/.ssh/id_ed25519, which ~/.ssh/config
+        # never uses (it pins id_ed25519_github), so every clone failed.
+        gh(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--skip-ssh-key', '--web'])
         if gh(['gh', 'auth', 'status', '--hostname', 'github.com'], capture_output=True).returncode != 0:
             print('GitHub sign-in did not finish. Choose Retry to try again, or Skip next time.')
             return 1
+    if not Path(key).is_file():
+        # Clones go over SSH with this key: stop now, not after picking and failing every clone.
+        print(f'No GitHub SSH key at {key}: nothing cloned.\n'
+              'Import yours (any file name, e.g. from a USB stick): ./bootstrap.fish --only git\n'
+              'Then choose Retry here, or run ./bootstrap.sh --resume.')
+        return 1
     listing = gh(['gh', 'repo', 'list', '--limit', '1000', '--json',
                   'nameWithOwner,name,isPrivate,description'], capture_output=True)
     if listing.returncode != 0:

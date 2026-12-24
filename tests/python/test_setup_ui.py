@@ -294,6 +294,15 @@ class TerminalTests(unittest.TestCase):
         self.assertTrue(result['interrupted'])
         self.assertEqual(termios.tcgetattr(slave), original)
 
+    def test_removal_page_asks_pacman_once_per_package_not_per_keypress(self):
+        asked = []
+        model = ui.WizardModel(items(), resolve, repo='/repo', profile='desktop',
+                               installed=lambda name: asked.append(name) or True)
+        model.page = 6
+        for _ in range(20):
+            model.rows()
+        self.assertEqual(asked, ['old'])
+
     def test_missing_terminal_is_actionable_not_installation(self):
         model = ui.WizardModel(items(), resolve, repo='/repo', profile='desktop')
         with patch.dict(os.environ, {'TERM': ''}):

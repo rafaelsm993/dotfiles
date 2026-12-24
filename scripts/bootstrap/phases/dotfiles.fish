@@ -32,6 +32,30 @@ function phase_wslconf
     log_warn "wsl.conf changed - run 'wsl --shutdown' from Windows for it to take effect"
 end
 
+# Noctalia rewrites settings.toml and state.toml at runtime (per-monitor entries),
+# which left the dotfiles dirty on every machine. They are its own files now:
+# settings.toml is copied once from the repo, state.toml starts empty. Links from
+# before this change become copies, content kept, so nothing looks different.
+function noctalia_own_state
+    set -l pkg $REPO_ROOT/config/desktop/noctalia/.local/state/noctalia
+    set -l dest $HOME/.local/state/noctalia
+    for name in settings.toml state.toml
+        set -l file $dest/$name
+        test -L $file; or continue
+        string match -q -- (path resolve $pkg)/'*' (path resolve $file); or continue
+        if test -f $pkg/$name
+            run cp --remove-destination $pkg/$name $file; or return 1
+        else
+            run rm -f $file; or return 1
+        end
+        log_ok "$file is Noctalia's own file now (was a link into the dotfiles)"
+    end
+    if not test -e $dest/settings.toml; and not test -L $dest/settings.toml
+        run install -D -m 644 $pkg/settings.toml $dest/settings.toml; or return 1
+        log_ok "Noctalia settings copied from the dotfiles (Noctalia owns them from now on)"
+    end
+end
+
 function phase_stow
     log_info "Phase: stow symlinks"
 
@@ -39,6 +63,8 @@ function phase_stow
         log_error "stow not installed - run the packages phase first"
         return 1
     end
+
+    contains desktop/noctalia $STOW_PACKAGES; and noctalia_own_state
 
     # Select the categorized package parent; keep the home target explicit.
     for entry in $STOW_PACKAGES
@@ -59,7 +85,7 @@ function phase_stow
 
         # --no-folding: link files, not whole dirs, so runtime state
         # (herdr sessions/logs, fish_variables churn) never lands in the repo.
-        if run stow --no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[co]$' --restow --target=$HOME --dir=$dir $pkg
+        if run stow --no-folding $STOW_IGNORE_ARGS --restow --target=$HOME --dir=$dir $pkg
             log_ok "stowed $pkg"
         else
             log_error "stow failed for $pkg"

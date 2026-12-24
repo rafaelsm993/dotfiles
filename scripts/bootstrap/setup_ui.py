@@ -156,7 +156,16 @@ class WizardModel:
     def removable(self):
         """Removal candidates actually installed now (all of them when not probed)."""
         rows = [x for x in self.items if x['kind'] == 'remove']
-        return [x for x in rows if self.installed is None or self.installed(x['id'].split(':', 1)[1])]
+        if self.installed is None:
+            return rows
+        # Asked once per package: rows() runs on every keypress, and pacman -Q per
+        # package per redraw made this page lag (most visibly in a VM).
+        cache = self.__dict__.setdefault('_installed_now', {})
+        for x in rows:
+            name = x['id'].split(':', 1)[1]
+            if name not in cache:
+                cache[name] = bool(self.installed(name))
+        return [x for x in rows if cache[x['id'].split(':', 1)[1]]]
 
     def _skip_absent_removals(self):
         present = {x['id'] for x in self.removable()}

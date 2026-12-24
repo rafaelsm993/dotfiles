@@ -318,7 +318,9 @@ class Runner:
                     record.update(status='blocked', error='authentication-required')
                     self.journal.save(self.data)
                     if not task.auth.probe():
-                        if not task.auth.command or self.backend(task.auth.command) != 0 or not task.auth.probe():
+                        # The password prompt goes to the real terminal, never into a step log.
+                        ask = getattr(self.backend, 'auth', self.backend)
+                        if not task.auth.command or ask(task.auth.command) != 0 or not task.auth.probe():
                             return 20
                     self.data['checkpoint'] = None
                 record.update(fingerprint=current, status='running', error=None)
