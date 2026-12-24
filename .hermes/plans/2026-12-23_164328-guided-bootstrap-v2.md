@@ -745,7 +745,13 @@ Record all timings against Wave 0.
     of the run doesn't ask again.
   - OBS step failed after every reboot (Hyprland starts OBS at login). It now asks to restart OBS
     (`flatpak kill`, configure, `setsid -f flatpak run … --startreplaybuffer --minimize-to-tray`).
-- Gate after all fixes: fish `# pass 63`, Python `Ran 530 … OK (skipped=1)`.
+- **Fourth VM run (9a429af):** the OBS step failed 3 times with `verification-failed` even though
+  `configure.py` succeeded. Cause: the verifier ran `configure.py --check`, a flag that never existed
+  (argparse exit 2), so the check could never pass once OBS had a config. This bug predates Wave 6.
+  Added `check()` plus `--check`, which runs `configure` on a temp copy and changes nothing. Checked on
+  the VM: `check=0`, and `basic.ini`'s md5 is unchanged. Because of this failure, the reboot prompt
+  before the guided steps was never reached.
+- Gate after all fixes: fish `# pass 63`, Python `Ran 532 … OK (skipped=1)`.
 - **Next:** the user commits and pushes; revert the VM to `fresh-ssh` and run the scenarios again.
 
 ## Risks and trade-offs

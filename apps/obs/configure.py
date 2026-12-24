@@ -9,6 +9,8 @@
 Run only while OBS is closed: OBS rewrites these files when it exits.
 """
 import argparse
+import contextlib
+import io
 import configparser
 import json
 import os
@@ -125,12 +127,31 @@ def configure(root, drm_root=DEFAULT_DRM):
     return changed
 
 
+def check(root, drm_root=DEFAULT_DRM):
+    """True when configure() would change nothing. Works on a copy: never writes the real config."""
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / 'obs-studio'
+        shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns('logs', 'profiler_data', 'crashes'))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return configure(copy, drm_root) == []
+        except SystemExit:
+            return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config-root', type=Path, default=DEFAULT_ROOT)
-    changed = configure(parser.parse_args().config_root)
+    parser.add_argument('--check', action='store_true', help='exit 0 when already configured, 1 otherwise; writes nothing')
+    args = parser.parse_args()
+    if args.check:
+        return 0 if check(args.config_root) else 1
+    changed = configure(args.config_root)
     print('OBS instant replay configured: ' + (', '.join(changed) if changed else 'already up to date'))
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

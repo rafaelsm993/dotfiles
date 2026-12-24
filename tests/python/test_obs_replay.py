@@ -4,6 +4,7 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import json
+import subprocess
 import re
 import socket
 import struct
@@ -277,6 +278,22 @@ class ObsConfigure(unittest.TestCase):
         self.ws.write_text(json.dumps({'server_password': ''}))
         self.configure.configure(self.root, self.drm)
         self.assertGreaterEqual(len(json.loads(self.ws.read_text())['server_password']), 24)
+
+    def test_check_is_read_only_and_passes_only_once_configured(self):
+        before = (self.profile / 'basic.ini').read_bytes()
+        with redirect_stdout(StringIO()):
+            self.assertFalse(self.configure.check(self.root, self.drm))
+            self.assertEqual((self.profile / 'basic.ini').read_bytes(), before)
+            self.configure.configure(self.root, self.drm)
+            self.assertTrue(self.configure.check(self.root, self.drm))
+
+    def test_the_wizard_verifier_command_exists(self):
+        # setup_tasks runs: configure.py --check --config-root <root>
+        script = Path(__file__).resolve().parents[2] / 'apps/obs/configure.py'
+        result = subprocess.run(['/usr/bin/python3', '-B', str(script), '--check', '--config-root', str(self.root)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn('unrecognized arguments', result.stderr)
 
     def test_refuses_without_a_profile(self):
         (self.root / 'user.ini').write_text('[General]\n')
