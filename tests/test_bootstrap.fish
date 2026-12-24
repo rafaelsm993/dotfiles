@@ -322,6 +322,30 @@ function test_public_projects_need_no_account_and_your_repos_are_guided
     assert_contains 'github_repos.py --root' $repos
 end
 
+function _ssh_fakes --argument-names scratch
+    mkdir -p $scratch/bin $scratch/run
+    # ssh: GitHub greets only once the key is in the agent (a passphrase key, BatchMode).
+    printf '%s\n' '#!/bin/sh' 'test -S "$SSH_AUTH_SOCK" && test -f "$FAKE/loaded" && { echo "Hi rafaelsm993! You'"'"'ve successfully authenticated" >&2; exit 1; }' \
+        'echo "git@github.com: Permission denied (publickey)." >&2; exit 255' >$scratch/bin/ssh
+    printf '%s\n' '#!/bin/sh' 'test "$1" = -l && exit 1' 'test -S "$SSH_AUTH_SOCK" || exit 2' 'touch "$FAKE/loaded"; echo "Identity added: $1"' >$scratch/bin/ssh-add
+    chmod +x $scratch/bin/ssh $scratch/bin/ssh-add
+    python3 -c 'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' $scratch/run/ssh-agent.socket
+end
+
+function test_github_check_unlocks_a_passphrase_key_in_the_agent_first
+    set -l scratch (mktemp -d /tmp/dssh.XXXXXX)
+    _ssh_fakes $scratch
+    touch $scratch/key
+    set -l out (env FAKE=$scratch PATH=(string join : $scratch/bin $PATH) XDG_RUNTIME_DIR=$scratch/run \
+        SSH_AUTH_SOCK=$scratch/gone/herdr.sock.agent fish --no-config -c "
+        set -g REPO_ROOT $REPO_ROOT; set -g DOTFILES_DRY_RUN 0
+        source $REPO_ROOT/scripts/lib.fish; source $REPO_ROOT/scripts/bootstrap/phases/shell.fish
+        github_ssh_agent; github_ssh_check $scratch/key" 2>&1)
+    rm -rf $scratch
+    # A terminal multiplexer (herdr) can hand down a socket that no longer exists.
+    assert_contains 'GitHub accepts your key: you are rafaelsm993' $out
+end
+
 function test_git_phase_restores_github_ssh_key_from_the_drive
     set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
     echo fixture >$backup/id_ed25519_github

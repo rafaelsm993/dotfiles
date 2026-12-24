@@ -751,7 +751,12 @@ Record all timings against Wave 0.
   Added `check()` plus `--check`, which runs `configure` on a temp copy and changes nothing. Checked on
   the VM: `check=0`, and `basic.ini`'s md5 is unchanged. Because of this failure, the reboot prompt
   before the guided steps was never reached.
-- Gate after all fixes: fish `# pass 63`, Python `Ran 532 … OK (skipped=1)`.
+- **Fifth VM run (b2b6887):** OBS passed, but no reboot question came before the GitHub step.
+  Cause: `interactive_setup` (the real `./bootstrap.sh` path) passed `executor=execute_saved` explicitly,
+  so `run_saved` never attached `GuidedReboot`. The unit tests only called `run_saved` directly.
+  `interactive_setup` now leaves `executor=None`, and `run_saved` wraps `execute_saved` with the pause.
+  Test `test_the_real_entry_hands_the_reboot_pause_to_the_runner` (RED before the fix).
+- Gate after all fixes: fish `# pass 63`, Python `Ran 533 … OK (skipped=1)`.
 - **Next:** the user commits and pushes; revert the VM to `fresh-ssh` and run the scenarios again.
 
 ## Risks and trade-offs

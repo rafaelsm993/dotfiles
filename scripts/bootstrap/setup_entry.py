@@ -31,8 +31,7 @@ def pacman_installed(name):
 def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executor=None,
                       failure=failure_action, checkpoint=checkpoint_action, machine=None):
     """Review, then explicitly start or save. Resume never applies fresh defaults."""
-    if executor is None:
-        executor = execute_saved
+    # executor=None: run_saved picks execute_saved with the reboot pause before the guided steps.
     journal = Journal()
     with journal.locked():
         saved = journal.load(repo)
@@ -237,7 +236,7 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
     (journal.root / RESUME_MARKER).unlink(missing_ok=True)
     before = {ident: record.get('attempts', 0) for ident, record in saved['tasks'].items()}
     pause = GuidedReboot(repo, journal, saved, before=before, offer=reboot_offer)
-    if executor is None:
+    if executor is None or executor is execute_saved:
         def executor(repo, journal, data):
             return execute_saved(repo, journal, data, before_guided=pause)
 

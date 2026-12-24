@@ -170,8 +170,7 @@ function github_ssh
     run git config --global url.git@github.com:.pushInsteadOf https://github.com/
     if test $PROFILE = desktop
         run systemctl --user enable --now ssh-agent.socket
-        # This run (before the next login) must use the agent too.
-        set -q SSH_AUTH_SOCK; or set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket
+        github_ssh_agent
         github_ssh_keyring $key
     end
     github_ssh_check $key
@@ -217,6 +216,16 @@ function github_ssh_backup --argument-names key backup
     log_ok "copy saved in $backup: the next machines restore it automatically"
 end
 
+# This run (before the next login) must reach the user agent. A terminal started
+# earlier, or a multiplexer (herdr), can hand down a socket that no longer exists.
+function github_ssh_agent
+    test $DOTFILES_DRY_RUN -eq 1; and return 0
+    test -S "$SSH_AUTH_SOCK"; and return 0
+    if test -S $XDG_RUNTIME_DIR/ssh-agent.socket
+        set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/ssh-agent.socket
+    end
+end
+
 # Proves GitHub accepts the key (ssh -T greets you by name). Interactive runs can retry.
 function github_ssh_check --argument-names key
     if test $DOTFILES_DRY_RUN -eq 1
@@ -227,6 +236,15 @@ function github_ssh_check --argument-names key
     while true
         set -l said (ssh -T -o BatchMode=yes -o ConnectTimeout=15 git@github.com 2>&1)
         set -l user (string match -rg 'Hi ([A-Za-z0-9-]+)!' -- $said)
+        # BatchMode never asks a passphrase: unlock the key into the agent, then ask GitHub again.
+        if test -z "$user"; and string match -q -- '*Permission denied*' $said
+            if not ssh-add -l 2>/dev/null | string match -q -- "*"(ssh-keygen -lf $key.pub 2>/dev/null | string split ' ')[2]"*"
+                log_info "Unlocking the GitHub key for this session (type its passphrase)"
+                ssh-add $key
+                set said (ssh -T -o BatchMode=yes -o ConnectTimeout=15 git@github.com 2>&1)
+                set user (string match -rg 'Hi ([A-Za-z0-9-]+)!' -- $said)
+            end
+        end
         if test -n "$user"
             log_ok "GitHub accepts your key: you are $user"
             return 0

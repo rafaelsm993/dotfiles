@@ -168,6 +168,23 @@ class Entry(unittest.TestCase):
             self.assertEqual(code, 0)
             record.assert_called_once()
 
+    def test_the_real_entry_hands_the_reboot_pause_to_the_runner(self):
+        # Through interactive_setup (what ./bootstrap.sh runs), not run_saved alone.
+        import importlib
+        from unittest.mock import patch
+        entry = importlib.import_module('setup_entry')
+        seen = []
+
+        def fake_execute(repo, journal, data, **kwargs):
+            seen.append(kwargs.get('before_guided'))
+            return 0
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_STATE_HOME': directory}), \
+                patch.object(entry, 'execute_saved', fake_execute), \
+                patch.object(generations.Generations, 'record', return_value=1):
+            entry.interactive_setup(ROOT, 'desktop', wizard=lambda m: m.decision('start'))
+        self.assertEqual(len(seen), 1)
+        self.assertIsInstance(seen[0], entry.GuidedReboot)
+
     def test_cli_commands_exist(self):
         import setup
         from contextlib import redirect_stdout
