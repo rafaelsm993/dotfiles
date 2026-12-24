@@ -732,7 +732,20 @@ Record all timings against Wave 0.
     `hermes profile use <pick>`. Without a terminal it keeps the old default (newest zip).
   - `docs/VM-TESTING.md`: HOST/VM command list (reset, backups to the test disk, Hermes backup with
     `--routines-paused`).
-- Gate after all fixes: fish `# pass 61`, Python `Ran 527 … OK (skipped=1)`.
+- **Third VM run (1a63a4c), findings and fixes:**
+  - Palette sync broken: the fresh image's Noctalia had already written a default `settings.toml`, so the
+    "copy only when missing" rule never applied yours (no `~/.config/hypr/noctalia.lua`).
+    - `noctalia_own_state` now applies yours once per machine: the default is kept as
+      `.pre-dotfiles.<time>`, and a marker `$XDG_STATE_HOME/dotfiles/noctalia-settings-applied` is written.
+    - It also runs `noctalia msg config-reload` when Noctalia is running. Checked on the VM: the scheme
+      went from `builtin Noctalia` to `wallpaper faithful`, and `noctalia.lua` was written.
+  - Reboot moved earlier (user decision): `Runner.before_guided` runs once before the first guided step.
+    `GuidedReboot` offers the reboot when a `reboot` step ran in this run; yes means marker + reboot
+    (Runner code 23), and the guided steps continue in the terminal opened at the next login. The end
+    of the run doesn't ask again.
+  - OBS step failed after every reboot (Hyprland starts OBS at login). It now asks to restart OBS
+    (`flatpak kill`, configure, `setsid -f flatpak run … --startreplaybuffer --minimize-to-tray`).
+- Gate after all fixes: fish `# pass 63`, Python `Ran 530 … OK (skipped=1)`.
 - **Next:** the user commits and pushes; revert the VM to `fresh-ssh` and run the scenarios again.
 
 ## Risks and trade-offs

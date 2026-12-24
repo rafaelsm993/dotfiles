@@ -50,10 +50,28 @@ function noctalia_own_state
         end
         log_ok "$file is Noctalia's own file now (was a link into the dotfiles)"
     end
-    if not test -e $dest/settings.toml; and not test -L $dest/settings.toml
-        run install -D -m 644 $pkg/settings.toml $dest/settings.toml; or return 1
-        log_ok "Noctalia settings copied from the dotfiles (Noctalia owns them from now on)"
+    # Applied once per machine. A fresh install's Noctalia has already written its
+    # defaults by now; yours replace them (kept as .pre-dotfiles.<time>). Later runs
+    # never touch the file, so changes made in Noctalia's panel stay.
+    set -l state $HOME/.local/state
+    set -q XDG_STATE_HOME; and set state $XDG_STATE_HOME
+    set -l applied $state/dotfiles/noctalia-settings-applied
+    test -e $applied; and return 0
+    set -l missing 1
+    test -e $dest/settings.toml; and set missing 0
+    if test $missing -eq 0; and not test -L $dest/settings.toml; and not cmp -s $pkg/settings.toml $dest/settings.toml
+        run mv $dest/settings.toml $dest/settings.toml.pre-dotfiles.(date +%Y%m%d%H%M%S); or return 1
+        set missing 1
     end
+    if test $missing -eq 1
+        run install -D -m 644 $pkg/settings.toml $dest/settings.toml; or return 1
+        log_ok "Noctalia settings applied from the dotfiles (Noctalia owns them from now on)"
+        # A running Noctalia picks them up now (theme, palette export), before it saves its old ones.
+        if pgrep -xu (id -u) noctalia >/dev/null
+            run noctalia msg config-reload; or log_warn "Noctalia did not reload; the next login applies them"
+        end
+    end
+    run install -D -m 644 /dev/null $applied
 end
 
 function phase_stow

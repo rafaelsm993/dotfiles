@@ -233,8 +233,11 @@ def session_identity():
 
 class Runner:
     def __init__(self, journal, data, *, backend=terminal_backend,
-                 identity=session_identity, probes=None, guard=None):
+                 identity=session_identity, probes=None, guard=None, before_guided=None):
         self.guard = guard  # undo recorder: before(task)/after(task) around each step
+        # Called once before the first guided step runs; False stops the run with 23
+        # (rebooting: the guided steps continue after the next login).
+        self.before_guided = before_guided
         self.journal = journal
         self.data = data
         self.backend = backend
@@ -307,6 +310,7 @@ class Runner:
         # --resume, and steps that need a skipped one are skipped with it.
         guided = [task.id for task in tasks if task.guided]
         skipped = set()
+        paused = False
         for index, task in enumerate(tasks):
             record = self.data['tasks'][task.id]
             current = fingerprints[task.id]
@@ -316,6 +320,10 @@ class Runner:
                 if reusable:
                     continue
                 offer = getattr(self.backend, 'offer', None)
+                if task.guided and not paused and not set(task.depends) & skipped:
+                    paused = True
+                    if self.before_guided is not None and not self.before_guided():
+                        return 23
                 if set(task.depends) & skipped or (
                         task.guided and callable(offer) and not offer(task, guided.index(task.id) + 1, guided)):
                     skipped.add(task.id)

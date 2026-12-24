@@ -11,12 +11,41 @@ function phase_obs
         log_skip "OBS has no config yet - launch it once, close it, then run: ./bootstrap.fish --profile desktop --only obs"
         return 0
     end
-    if test $DOTFILES_DRY_RUN -eq 0; and flatpak ps --columns=application 2>/dev/null | string match -q com.obsproject.Studio
-        log_warn "OBS is running (it rewrites its config on exit) - close it, then run: ./bootstrap.fish --profile desktop --only obs"
-        return 0
+    set -l running 0
+    if set -q DOTFILES_OBS_RUNNING
+        set running 1
+    else if test $DOTFILES_DRY_RUN -eq 0; and flatpak ps --columns=application 2>/dev/null | string match -q com.obsproject.Studio
+        set running 1
+    end
+    if test $running -eq 1
+        # Hyprland starts OBS at every login, so after the first reboot it is always running.
+        set -l how (ask_choice obs_restart "OBS is running, and it rewrites its settings when it closes. Close it, apply the instant-replay settings, and start it again (minimized, replay buffer on)?" \
+            restart="Yes: restart OBS now (stops a recording in progress)" later="Later: leave OBS alone")
+        if test "$how" != restart
+            log_warn "OBS is running (it rewrites its config on exit) - close it, then run: ./bootstrap.fish --profile desktop --only obs"
+            return 0
+        end
+        run flatpak kill com.obsproject.Studio; or return 1
+        if test $DOTFILES_DRY_RUN -eq 0
+            for i in (seq 20)
+                flatpak ps --columns=application 2>/dev/null | string match -q com.obsproject.Studio; or break
+                sleep 0.5
+            end
+        end
     end
     run /usr/bin/python3 $REPO_ROOT/apps/obs/configure.py --config-root $root; or return 1
     obs_firewall
+    or return 1
+    if test $running -eq 1
+        # Same command as Hyprland's autostart; setsid: it outlives this step's terminal.
+        set -l obs setsid -f flatpak run --branch=stable --arch=x86_64 --command=obs com.obsproject.Studio --startreplaybuffer --minimize-to-tray --disable-shutdown-check
+        if test $DOTFILES_DRY_RUN -eq 1
+            run $obs
+        else
+            $obs </dev/null >/dev/null 2>&1
+        end
+        log_ok "OBS restarted with instant replay"
+    end
 end
 
 # obs-websocket listens on every interface: only this PC may reach port 4455.

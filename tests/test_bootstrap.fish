@@ -405,6 +405,44 @@ function test_git_phase_asks_for_your_git_name_and_email_when_unset
     assert_contains 'git config --global user.email ana@example.com' $out
 end
 
+function test_noctalia_default_settings_are_replaced_by_yours_once
+    set -l pkg $REPO_ROOT/config/desktop/noctalia/.local/state/noctalia
+    set -l home (mktemp -d -t dotfiles-home.XXXXXXXX)
+    mkdir -p $home/.local/state/noctalia
+    echo '# noctalia first-run defaults' >$home/.local/state/noctalia/settings.toml
+    set -l first (env HOME=$home XDG_STATE_HOME=$home/.local/state fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only stow 2>&1)
+    mkdir -p $home/.local/state/dotfiles
+    touch $home/.local/state/dotfiles/noctalia-settings-applied
+    set -l later (env HOME=$home XDG_STATE_HOME=$home/.local/state fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only stow 2>&1)
+    rm -rf $home
+    # A new machine's Noctalia already wrote its defaults: yours replace them (kept as a backup).
+    assert_contains "mv $home/.local/state/noctalia/settings.toml $home/.local/state/noctalia/settings.toml.pre-dotfiles" $first; or return 1
+    assert_contains "install -D -m 644 $pkg/settings.toml $home/.local/state/noctalia/settings.toml" $first; or return 1
+    # After that, Noctalia's own changes are never overwritten.
+    if string match -q -- "*$pkg/settings.toml*" $later
+        echo '    settings.toml replaced again after it was applied once'
+        return 1
+    end
+end
+
+function test_running_obs_is_restarted_to_apply_the_replay_settings
+    set -l root (mktemp -d -t dotfiles-obs.XXXXXXXX)
+    touch $root/user.ini
+    set -l yes (env DOTFILES_OBS_CONFIG_ROOT=$root DOTFILES_OBS_RUNNING=1 DOTFILES_ANSWER_obs_restart=restart \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only obs 2>&1)
+    set -l later (env DOTFILES_OBS_CONFIG_ROOT=$root DOTFILES_OBS_RUNNING=1 DOTFILES_ANSWER_obs_restart=later \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile desktop --only obs 2>&1)
+    rm -rf $root
+    assert_contains 'flatpak kill com.obsproject.Studio' $yes; or return 1
+    assert_contains "apps/obs/configure.py --config-root $root" $yes; or return 1
+    # Back the way Hyprland starts it at login: minimized, replay buffer on, detached from this step.
+    assert_contains 'setsid -f flatpak run --branch=stable --arch=x86_64 --command=obs com.obsproject.Studio --startreplaybuffer --minimize-to-tray' $yes; or return 1
+    if string match -q -- '*configure.py*' $later
+        echo '    "later" still rewrote the config of a running OBS'
+        return 1
+    end
+end
+
 function test_keyring_tools_are_desktop_packages
     grep -Fxq libsecret $REPO_ROOT/scripts/packages-desktop.txt; or return 1
     grep -Fxq gnome-keyring $REPO_ROOT/scripts/packages-desktop.txt

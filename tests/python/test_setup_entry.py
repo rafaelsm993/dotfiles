@@ -226,6 +226,35 @@ class RebootOffer(unittest.TestCase):
         self.assertIn('Skipped for now: Hermes Agent', out.getvalue())
         self.assertIn('./bootstrap.sh --resume', out.getvalue())
 
+    def test_reboot_comes_before_the_guided_steps_and_continues_after_login(self):
+        entry = importlib.import_module('setup_entry')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        journal = Journal(Path(directory.name) / 'state')
+        saved = new_state(ROOT, 'desktop', [])
+        saved['tasks']['services'] = dict(status='done', attempts=1)
+        asked, rebooted, out = [], [], []
+
+        def offer(*args, **kwargs):
+            return entry.offer_reboot(*args, ask=lambda q: asked.append(q) or True,
+                                      reboot=lambda: rebooted.append(True), out=out.append, **kwargs)
+        hook = entry.GuidedReboot(ROOT, journal, saved, before={'services': 0}, offer=offer)
+        with journal.locked():
+            self.assertFalse(hook())                 # stop: the machine is rebooting
+        self.assertEqual(rebooted, [True])
+        self.assertTrue((journal.root / 'resume-at-login').is_file())
+        self.assertIn('desktop', '\n'.join(out))
+        self.assertTrue(hook.asked)
+
+    def test_no_reboot_reason_means_the_guided_steps_just_start(self):
+        entry = importlib.import_module('setup_entry')
+        saved = new_state(ROOT, 'desktop', [])
+        saved['tasks']['services'] = dict(status='done', attempts=1)
+        hook = entry.GuidedReboot(ROOT, None, saved, before={'services': 1},
+                                  offer=lambda *a, **k: self.fail('asked without a reason'))
+        self.assertTrue(hook())
+        self.assertFalse(hook.asked)
+
     def test_interrupt_asks_nothing(self):
         _, asked, _, _ = self.run_saved(130, ['services'], yes=True)
         self.assertEqual(asked, [])

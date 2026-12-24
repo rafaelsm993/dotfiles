@@ -145,6 +145,32 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(later.offers, [('git', 1, ids), ('repos', 2, ids)])
             self.assertEqual(later.calls, ['git', 'repos'])
 
+    def test_reboot_pause_comes_once_right_before_the_first_guided_step(self):
+        tasks = [state.Task('a', ('fake', 'a'), lambda: True),
+                 state.Task('git', ('fake', 'git'), lambda: True, guided=True),
+                 state.Task('hermes', ('fake', 'hermes'), lambda: True, guided=True)]
+        events = []
+
+        class Backend:
+            def __call__(self, argv):
+                events.append(argv[-1])
+                return 0
+
+            def offer(self, task, position, guided):
+                events.append('offer ' + task.id)
+                return True
+        data = state.new_state(self.repo, 'desktop', [])
+        with self.journal.locked():
+            runner = state.Runner(self.journal, data, backend=Backend(),
+                                  before_guided=lambda: events.append('pause') or False)
+            self.assertEqual(runner.run(tasks), 23)   # rebooting: guided steps after the next login
+            self.assertEqual(events, ['a', 'pause'])
+            self.assertEqual(data['tasks']['git']['status'], 'pending')
+            events.clear()
+            runner.before_guided = lambda: events.append('pause') or True
+            self.assertEqual(runner.run(tasks), 0)
+            self.assertEqual(events, ['pause', 'offer git', 'git', 'offer hermes', 'hermes'])
+
     def test_a_failed_system_step_stops_before_any_guided_step(self):
         tasks = [state.Task('a', ('fake', 'a'), lambda: False),
                  state.Task('git', ('fake', 'git'), lambda: True, guided=True)]

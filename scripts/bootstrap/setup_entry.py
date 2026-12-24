@@ -175,18 +175,24 @@ def _reboot():
     return subprocess.call(['systemctl', 'reboot'])
 
 
-def offer_reboot(repo, journal, reasons, *, left, ask=undo._ask, reboot=_reboot, out=print):
+def offer_reboot(repo, journal, reasons, *, left, guided=False, ask=undo._ask, reboot=_reboot, out=print):
     """Steps whose changes only apply after a reboot ran: ask, and reboot only on an explicit yes.
+    Returns True when rebooting.
 
     With steps still left, a one-shot marker makes the next login open a terminal that
     continues (config/desktop/hypr/.local/bin/dotfiles-resume-at-login, run by Hyprland at start).
+    guided: asked before the GitHub/repos/Hermes steps, so they run on the finished desktop.
     """
     if not reasons:
-        return
-    out('Reboot needed so these take effect: ' + ', '.join(reasons) + '.')
+        return False
+    if guided:
+        out('System setup finished. Reboot before the GitHub and Hermes steps: these take effect '
+            'and the desktop starts with your look (Hyprland, Noctalia): ' + ', '.join(reasons) + '.')
+    else:
+        out('Reboot needed so these take effect: ' + ', '.join(reasons) + '.')
     if not ask('Reboot now?'):
-        out('Reboot when you can' + ('; then run ./bootstrap.sh --resume to continue.' if left else '.'))
-        return
+        out('Reboot when you can' + ('; then run ./bootstrap.sh --resume to continue.' if left and not guided else '.'))
+        return False
     if left:
         marker = journal.root / RESUME_MARKER
         fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -194,6 +200,22 @@ def offer_reboot(repo, journal, reasons, *, left, ask=undo._ask, reboot=_reboot,
             stream.write(str(Path(repo).resolve()) + '\n')
         out('After you log in again, a terminal opens and continues the setup (./bootstrap.sh --resume).')
     reboot()
+    return True
+
+
+class GuidedReboot:
+    """Runner.before_guided: offer the reboot before the guided steps when one is due."""
+
+    def __init__(self, repo, journal, saved, *, before, offer=offer_reboot):
+        self.repo, self.journal, self.saved, self.before, self.offer = repo, journal, saved, before, offer
+        self.asked = False
+
+    def __call__(self):
+        reasons = _reboot_reasons(self.before, self.saved)
+        if not reasons:
+            return True
+        self.asked = True
+        return not self.offer(self.repo, self.journal, reasons, left=True, guided=True)
 
 
 def _reboot_reasons(before, saved):
@@ -208,14 +230,16 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
               reboot_offer=None, relocate=None):
     """Run the saved selection; handle the failure, sign-in and session menus. Returns the exit code, or
     'back' when you chose to go back to your choices. Hold journal.locked()."""
-    if executor is None:
-        executor = execute_saved
     if reboot_offer is None:
         reboot_offer = offer_reboot
     if relocate is None:
         relocate = move_to_drive
     (journal.root / RESUME_MARKER).unlink(missing_ok=True)
     before = {ident: record.get('attempts', 0) for ident, record in saved['tasks'].items()}
+    pause = GuidedReboot(repo, journal, saved, before=before, offer=reboot_offer)
+    if executor is None:
+        def executor(repo, journal, data):
+            return execute_saved(repo, journal, data, before_guided=pause)
 
     def finish(code):
         import registry
@@ -231,13 +255,16 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
         if code != 130:
             # Only after a clean run: a failure means you are still fixing things here.
             where = relocate(repo, journal, saved) if code == 0 else repo
-            reboot_offer(where, journal, _reboot_reasons(before, saved), left=code != 0)
+            if not pause.asked:
+                reboot_offer(where, journal, _reboot_reasons(before, saved), left=code != 0)
         return code
     while True:
         try:
             code = executor(repo, journal, saved)
         except KeyboardInterrupt:
             code = 130  # Ctrl+C between steps; the journal already holds the progress
+        if code == 23:
+            return code  # rebooting; the guided steps continue after the next login
         if code == 0:
             number = generations.Generations(journal.root, repo).record(saved)
             print('Selected setup verified. No session transition was performed.')
@@ -276,7 +303,7 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
         return finish(code)
 
 
-def execute_saved(repo, journal, data, *, task_builder=None, backend=None):
+def execute_saved(repo, journal, data, *, task_builder=None, backend=None, before_guided=None):
     """Hold journal.locked() while calling. Validate selections before any phase."""
     payload = dict(schema=1, repo=str(Path(repo).resolve()), profile=data['profile'],
                    selected=data['selection'], screen_theme=data['screen_theme'],
@@ -305,4 +332,4 @@ def execute_saved(repo, journal, data, *, task_builder=None, backend=None):
     if backend is None:
         backend = setup_logs.StepLog(journal.root / 'logs')
         guard = undo.Guard(journal.root / 'undo', repo)
-    return Runner(journal, data, backend=backend, guard=guard).run(tasks)
+    return Runner(journal, data, backend=backend, guard=guard, before_guided=before_guided).run(tasks)
