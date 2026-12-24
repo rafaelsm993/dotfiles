@@ -756,7 +756,16 @@ Record all timings against Wave 0.
   so `run_saved` never attached `GuidedReboot`. The unit tests only called `run_saved` directly.
   `interactive_setup` now leaves `executor=None`, and `run_saved` wraps `execute_saved` with the pause.
   Test `test_the_real_entry_hands_the_reboot_pause_to_the_runner` (RED before the fix).
-- Gate after all fixes: fish `# pass 63`, Python `Ran 533 … OK (skipped=1)`.
+- GitHub check in herdr: herdr hands down `SSH_AUTH_SOCK=~/.config/herdr/herdr.sock.agent`, a link to
+  `herdr.sock.unavailable`, so `remember` and the BatchMode `ssh -T` could never work.
+  - `github_ssh_agent` replaces a dead socket with `$XDG_RUNTIME_DIR/ssh-agent.socket`.
+  - `github_ssh_check` runs `ssh-add` once when GitHub refuses a key that isn't loaded.
+  - Test `test_github_check_unlocks_a_passphrase_key_in_the_agent_first`.
+- User decision: after the first reboot, the dotfiles are already on FILES and the bootstrap continues there.
+  - On "Reboot now?" = yes, `GuidedReboot` calls `move_to_drive` (via `offer_reboot(before_reboot=)`)
+    before writing the marker, so the login terminal runs `<FILES>/Projects/dotfiles/bootstrap.sh --resume`.
+  - Declining moves nothing.
+- Gate after all fixes: fish `# pass 64`, Python `Ran 535 … OK (skipped=1)`.
 - **Next:** the user commits and pushes; revert the VM to `fresh-ssh` and run the scenarios again.
 
 ## Risks and trade-offs

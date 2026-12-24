@@ -246,6 +246,43 @@ class RebootOffer(unittest.TestCase):
         self.assertIn('desktop', '\n'.join(out))
         self.assertTrue(hook.asked)
 
+    def test_rebooting_moves_the_dotfiles_to_the_drive_first_and_resumes_there(self):
+        entry = importlib.import_module('setup_entry')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        journal = Journal(Path(directory.name) / 'state')
+        drive = Path(directory.name) / 'FILES/Projects/dotfiles'
+        drive.mkdir(parents=True)
+        saved = new_state(ROOT, 'desktop', [])
+        saved['tasks']['services'] = dict(status='done', attempts=1)
+        moved, order = [], []
+
+        def relocate(repo, journal, saved):
+            moved.append(repo)
+            order.append('move')
+            return drive
+
+        def offer(*args, **kwargs):
+            return entry.offer_reboot(*args, ask=lambda q: True, reboot=lambda: order.append('reboot'),
+                                      out=lambda line: None, **kwargs)
+        hook = entry.GuidedReboot(ROOT, journal, saved, before={'services': 0}, offer=offer, relocate=relocate)
+        with journal.locked():
+            self.assertFalse(hook())
+        self.assertEqual(order, ['move', 'reboot'])
+        self.assertEqual((journal.root / 'resume-at-login').read_text().strip(), str(drive.resolve()))
+
+    def test_declining_the_reboot_leaves_the_dotfiles_where_they_are(self):
+        entry = importlib.import_module('setup_entry')
+        saved = new_state(ROOT, 'desktop', [])
+        saved['tasks']['services'] = dict(status='done', attempts=1)
+
+        def offer(*args, **kwargs):
+            return entry.offer_reboot(*args, ask=lambda q: False, reboot=lambda: self.fail('rebooted'),
+                                      out=lambda line: None, **kwargs)
+        hook = entry.GuidedReboot(ROOT, None, saved, before={'services': 0}, offer=offer,
+                                  relocate=lambda *a: self.fail('moved without a reboot'))
+        self.assertTrue(hook())
+
     def test_no_reboot_reason_means_the_guided_steps_just_start(self):
         entry = importlib.import_module('setup_entry')
         saved = new_state(ROOT, 'desktop', [])

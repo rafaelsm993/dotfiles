@@ -174,7 +174,8 @@ def _reboot():
     return subprocess.call(['systemctl', 'reboot'])
 
 
-def offer_reboot(repo, journal, reasons, *, left, guided=False, ask=undo._ask, reboot=_reboot, out=print):
+def offer_reboot(repo, journal, reasons, *, left, guided=False, before_reboot=None, ask=undo._ask,
+                 reboot=_reboot, out=print):
     """Steps whose changes only apply after a reboot ran: ask, and reboot only on an explicit yes.
     Returns True when rebooting.
 
@@ -192,6 +193,8 @@ def offer_reboot(repo, journal, reasons, *, left, guided=False, ask=undo._ask, r
     if not ask('Reboot now?'):
         out('Reboot when you can' + ('; then run ./bootstrap.sh --resume to continue.' if left and not guided else '.'))
         return False
+    if before_reboot is not None:
+        repo = before_reboot()  # e.g. move the dotfiles to the drive; resume from where they are now
     if left:
         marker = journal.root / RESUME_MARKER
         fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -205,8 +208,9 @@ def offer_reboot(repo, journal, reasons, *, left, guided=False, ask=undo._ask, r
 class GuidedReboot:
     """Runner.before_guided: offer the reboot before the guided steps when one is due."""
 
-    def __init__(self, repo, journal, saved, *, before, offer=offer_reboot):
+    def __init__(self, repo, journal, saved, *, before, offer=offer_reboot, relocate=None):
         self.repo, self.journal, self.saved, self.before, self.offer = repo, journal, saved, before, offer
+        self.relocate = relocate  # on yes: dotfiles to the FILES drive, so the next login resumes there
         self.asked = False
 
     def __call__(self):
@@ -214,7 +218,11 @@ class GuidedReboot:
         if not reasons:
             return True
         self.asked = True
-        return not self.offer(self.repo, self.journal, reasons, left=True, guided=True)
+        move = None
+        if self.relocate is not None:
+            def move():
+                return self.relocate(self.repo, self.journal, self.saved)
+        return not self.offer(self.repo, self.journal, reasons, left=True, guided=True, before_reboot=move)
 
 
 def _reboot_reasons(before, saved):
@@ -235,7 +243,7 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
         relocate = move_to_drive
     (journal.root / RESUME_MARKER).unlink(missing_ok=True)
     before = {ident: record.get('attempts', 0) for ident, record in saved['tasks'].items()}
-    pause = GuidedReboot(repo, journal, saved, before=before, offer=reboot_offer)
+    pause = GuidedReboot(repo, journal, saved, before=before, offer=reboot_offer, relocate=relocate)
     if executor is None or executor is execute_saved:
         def executor(repo, journal, data):
             return execute_saved(repo, journal, data, before_guided=pause)
