@@ -511,6 +511,12 @@
      "flatpak",
      "info",
      "--installation=apps-drive",
+     "com.heroicgameslauncher.hgl"
+    ],
+    [
+     "flatpak",
+     "info",
+     "--installation=apps-drive",
      "com.obsproject.Studio"
     ],
     [
@@ -547,6 +553,7 @@
    "selection": [
     "app:flatpak:com.bitwarden.desktop",
     "app:flatpak:com.discordapp.Discord",
+    "app:flatpak:com.heroicgameslauncher.hgl",
     "app:flatpak:com.obsproject.Studio",
     "app:flatpak:com.obsproject.Studio.Plugin.OBSVkCapture",
     "app:flatpak:com.spotify.Client",
@@ -2298,6 +2305,7 @@
     "app:appimage:RecompLauncher",
     "app:flatpak:com.bitwarden.desktop",
     "app:flatpak:com.discordapp.Discord",
+    "app:flatpak:com.heroicgameslauncher.hgl",
     "app:flatpak:com.obsproject.Studio",
     "app:flatpak:com.obsproject.Studio.Plugin.OBSVkCapture",
     "app:flatpak:com.spotify.Client",

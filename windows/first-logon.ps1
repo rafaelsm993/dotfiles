@@ -37,6 +37,26 @@ Set-Value $content 'RotatingLockScreenOverlayEnabled' 0
 Set-Value $content 'SubscribedContent-338387Enabled' 0
 Set-Value $content 'SubscribedContent-310093Enabled' 0
 Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement' 'ScoobeSystemSettingEnabled' 0
+# Dark mode for Windows and apps; no search box next to Start
+$personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+Set-Value $personalize 'AppsUseLightTheme' 0
+Set-Value $personalize 'SystemUsesLightTheme' 0
+Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'SearchboxTaskbarMode' 0
+
+# VMs: the SPICE guest tools (display driver + agent) make drawing, the mouse and resizing smooth.
+if ((Get-CimInstance Win32_ComputerSystem).Manufacturer -match 'QEMU') {
+    try {
+        $spice = Join-Path $env:TEMP 'spice-guest-tools.exe'
+        Invoke-WebRequest 'https://www.spice-space.org/download/windows/spice-guest-tools/spice-guest-tools-latest.exe' -OutFile $spice -UseBasicParsing
+        # Trust the drivers' publisher first, or Windows stops to ask "install this device software?".
+        $signer = (Get-AuthenticodeSignature $spice).SignerCertificate
+        if ($signer) {
+            $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+            $store.Open('ReadWrite'); $store.Add($signer); $store.Close()
+        }
+        Start-Process $spice -ArgumentList '/S' -Wait
+    } catch { Write-Warning "SPICE guest tools not installed: $_" }
+}
 
 # App Installer registers winget in the background on a fresh install: wait up to 5 minutes.
 for ($i = 0; $i -lt 60 -and -not (Get-Command winget.exe -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 5 }
@@ -50,6 +70,7 @@ foreach ($id in $apps) {
     if ($LASTEXITCODE -ne 0) { Write-Warning "winget could not install $id (exit $LASTEXITCODE): run 'winget install --id $id' later" }
 }
 winget.exe uninstall --id Microsoft.OneDrive --exact --silent --disable-interactivity
+& "$dir\keybinds.ps1"   # PowerToys shortcuts like the Hyprland ones
 Stop-Process -Name explorer -Force   # Explorer restarts with the new menu/Start/taskbar settings
 
 & "$dir\install-wsl.ps1"

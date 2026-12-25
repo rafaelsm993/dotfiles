@@ -7,3 +7,8 @@ Obsidian.Obsidian
 Discord.Discord
 Spotify.Spotify
 Valve.Steam
+EpicGames.EpicGamesLauncher
+Mozilla.Thunderbird
+Microsoft.PowerToys
+# League of Legends, Brazil server (brings the Riot Client)
+RiotGames.LeagueOfLegends.BR

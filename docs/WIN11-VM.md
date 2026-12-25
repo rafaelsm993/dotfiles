@@ -26,7 +26,7 @@ Needs `swtpm`. Run it from your own terminal (not from a Python venv: `virt-inst
 
 ```fish
 virt-install --connect qemu:///system --name win11 --os-variant win11 \
-  --memory 8192 --vcpus 4 --cpu host-passthrough \
+  --memory 12288 --vcpus 8,sockets=1,cores=4,threads=2 --cpu host-passthrough \
   --boot uefi --tpm backend.type=emulator,backend.version=2.0,model=tpm-crb \
   --disk path=/mnt/FILES/VMs/win11/win11.qcow2,size=80,format=qcow2,bus=sata \
   --cdrom /mnt/FILES/VMs/win11/win11-unattended.iso \

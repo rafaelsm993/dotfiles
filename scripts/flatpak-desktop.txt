@@ -8,3 +8,5 @@ com.obsproject.Studio.Plugin.OBSVkCapture
 md.obsidian.Obsidian
 com.spotify.Client
 org.mozilla.thunderbird_esr
+# Epic Games on Linux (Epic has no Linux launcher)
+com.heroicgameslauncher.hgl

@@ -9,7 +9,8 @@ pacman -Syu --noconfirm --needed sudo git curl
 id "$user" >/dev/null 2>&1 || useradd -m -G wheel -s /bin/bash "$user"
 printf '%%wheel ALL=(ALL:ALL) ALL\n' > /etc/sudoers.d/wheel
 chmod 440 /etc/sudoers.d/wheel
-# The bootstrap's wslconf step rewrites this file properly later.
-printf '[boot]\nsystemd=true\n\n[user]\ndefault=%s\n' "$user" > /etc/wsl.conf
+# Exactly what the bootstrap's wslconf step writes: a different file would make it stop.
+curl -fsSL -o /tmp/wsl.conf.template https://raw.githubusercontent.com/rafaelsm993/dotfiles/main/scripts/wsl.conf.template
+sed "s/__USER__/$user/" /tmp/wsl.conf.template > /etc/wsl.conf
 echo "Pick the Linux password for $user (sudo asks for it):"
 passwd "$user"

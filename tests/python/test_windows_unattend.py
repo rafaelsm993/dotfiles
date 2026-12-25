@@ -122,11 +122,57 @@ class Lists(unittest.TestCase):
     def test_apps_are_the_chosen_winget_ids(self):
         self.assertEqual(rows('apps.txt'), ['wez.wezterm', 'DEVCOM.JetBrainsMonoNerdFont', 'Vivaldi.Vivaldi',
                                             'Bitwarden.Bitwarden', 'Obsidian.Obsidian', 'Discord.Discord',
-                                            'Spotify.Spotify', 'Valve.Steam'])
+                                            'Spotify.Spotify', 'Valve.Steam',
+                                            'EpicGames.EpicGamesLauncher', 'Mozilla.Thunderbird',
+                                            'Microsoft.PowerToys', 'RiotGames.LeagueOfLegends.BR'])
 
     def test_wsl_init_is_posix_sh_with_unix_line_ends(self):
         self.assertNotIn(b'\r', (WIN / 'wsl-init.sh').read_bytes())
         subprocess.run(['sh', '-n', str(WIN / 'wsl-init.sh')], check=True)
+
+    def test_wsl_init_writes_the_bootstraps_own_wsl_conf(self):
+        # A hand-written /etc/wsl.conf differs from the template, and the bootstrap's
+        # wslconf step then refuses to touch it.
+        init = (WIN / 'wsl-init.sh').read_text()
+        self.assertTrue((ROOT / 'scripts/wsl.conf.template').is_file())
+        self.assertIn('https://raw.githubusercontent.com/rafaelsm993/dotfiles/main/scripts/wsl.conf.template', init)
+        self.assertIn('s/__USER__/', init)
+        self.assertNotIn('[boot]', init)
+
+    def test_vms_get_the_spice_guest_tools_silently(self):
+        logon = (WIN / 'first-logon.ps1').read_text()
+        for marker in ("Manufacturer -match 'QEMU'",
+                       'https://www.spice-space.org/download/windows/spice-guest-tools/spice-guest-tools-latest.exe',
+                       "'TrustedPublisher', 'LocalMachine'", "-ArgumentList '/S' -Wait"):
+            self.assertIn(marker, logon)
+
+    def test_windows_terminal_opens_arch_with_the_nerd_font(self):
+        wsl = (WIN / 'install-wsl.ps1').read_text()
+        for marker in ("face = 'JetBrainsMono Nerd Font'", 'defaultProfile', 'commandline = "wsl.exe -d $distro --cd ~"',
+                       "Start-Process wt.exe", "Manufacturer -match 'QEMU'", '-UseBasicParsing'):
+            self.assertIn(marker, wsl)
+
+    def test_powertoys_keybinds_mirror_the_hyprland_ones(self):
+        # VK codes: Win 91, Shift 16, Alt 18; PowerToys stores a shortcut as 'mods;key'.
+        keys = (WIN / 'keybinds.ps1').read_text()
+        for original, meaning in (('91;32', 'Win+Space'), ('91;13', 'Win+Enter'), ('91;87', 'Win+W'),
+                                  ('91;16;72', 'Win+Shift+H'), ('91;16;74', 'Win+Shift+J'),
+                                  ('91;16;75', 'Win+Shift+K'), ('91;16;76', 'Win+Shift+L'),
+                                  ('91;66', 'Win+B'), ('91;27', 'Win+Escape'), ('91;79', 'Win+O'),
+                                  ('91;36', 'Win+Home'), ('91;16;86', 'Win+Shift+V'), ('91;16;70', 'Win+Shift+F')):
+            self.assertIn(f"'{original}'", keys, meaning)
+        for target in ("'91;18;32'", "'18;115'", "'91;37'", "'91;40'", "'91;38'", "'91;39'"):  # CmdPal, Alt+F4, snaps
+            self.assertIn(target, keys)
+        # Virtual desktops (Ctrl 17): Win+Ctrl+H/L previous/next, N new, W close
+        for remap in ("'91;17;72'; to = '91;17;37'", "'91;17;76'; to = '91;17;39'",
+                      "'91;17;78'; to = '91;17;68'", "'91;17;87'; to = '91;17;115'"):
+            self.assertIn(remap, keys)
+        self.assertIn('Keyboard Manager', keys)
+        self.assertIn('LockWorkStation', keys)
+        self.assertIn("Manufacturer -match 'QEMU'", keys)   # Win+Enter: WezTerm, or Windows Terminal in a VM
+        self.assertIn('keybinds.ps1', load().EMBEDDED)
+        self.assertIn('keybinds.ps1', (WIN / 'first-logon.ps1').read_text())
+        self.assertIn('Microsoft.PowerToys', rows('apps.txt'))
 
     def test_wsl_install_runs_the_same_one_line_start_as_linux(self):
         url = re.search(r'https://raw\.githubusercontent\.com/\S+/get\.sh', (ROOT / 'get.sh').read_text()).group(0)
@@ -137,7 +183,9 @@ class Lists(unittest.TestCase):
         for marker in ('86ca1aa0-34aa-4e8b-a509-50c905bae2a2', "'TaskbarAl' 0",       # classic menu, left
                        "'HideFileExt' 0", "'Hidden' 1", "'LaunchTo' 1",                  # Explorer
                        "'MouseSpeed' '0'", "StickyKeys' 'Flags' '506'", "'AppCaptureEnabled' 0",  # gaming
-                       "'RotatingLockScreenOverlayEnabled' 0", "'ScoobeSystemSettingEnabled' 0"):  # nags
+                       "'RotatingLockScreenOverlayEnabled' 0", "'ScoobeSystemSettingEnabled' 0",  # nags
+                       "'AppsUseLightTheme' 0", "'SystemUsesLightTheme' 0",              # dark mode
+                       "'SearchboxTaskbarMode' 0"):                                      # no taskbar search box
             self.assertIn(marker, logon)
         machine = (WIN / 'specialize.ps1').read_text()
         self.assertIn("'AllowGameDVR' 0", machine)
