@@ -34,4 +34,6 @@ Set-Value 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'Hiberb
 # WSL 2 needs both; the reboot after this pass turns them on.
 dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
 dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+# Test VMs built with --ssh-pubkey: an SSH server for host-run checks (never on a real PC).
+if (Test-Path "C:\Windows\Setup\Scripts\vm-ssh.ps1") { & "C:\Windows\Setup\Scripts\vm-ssh.ps1" }
 Stop-Transcript

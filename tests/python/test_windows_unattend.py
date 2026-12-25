@@ -111,6 +111,26 @@ class Unattend(unittest.TestCase):
             self.assertIn('efisys_noprompt.bin', boot.stdout + boot.stderr)
 
 
+    def test_vm_target_can_trust_the_hosts_ssh_key(self):
+        # Test VMs only: the host runs checks over SSH. A real PC never gets an SSH server.
+        key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey host'
+        vm = ET.fromstring(self.mod.render('user', 'pw', 'vm', ssh_pubkey=key))
+        files = {f.get('path'): f.text for f in vm.iter(f'{X}File')}
+        self.assertEqual(files[SCRIPTS + 'vm-ssh.key'], key + '\n')
+        self.assertEqual(files[SCRIPTS + 'vm-ssh.ps1'], (WIN / 'vm-ssh.ps1').read_text())
+        pc = ET.fromstring(self.mod.render('user', 'pw', 'pc', ssh_pubkey=key))
+        self.assertFalse({SCRIPTS + 'vm-ssh.key', SCRIPTS + 'vm-ssh.ps1'} & {f.get('path') for f in pc.iter(f'{X}File')})
+        script = (WIN / 'vm-ssh.ps1').read_text()
+        for marker in ('OpenSSH.Server', 'administrators_authorized_keys', 'Set-Service sshd -StartupType Automatic',
+                       'DefaultShell', '/inheritance:r',
+                       # The capability is only InstallPending until a reboot: finish at the next boot.
+                       'Register-ScheduledTask', '-AtStartup', 'Unregister-ScheduledTask',
+                       # libvirt's network counts as "Public": open 22 on every profile (VM only).
+                       'New-NetFirewallRule', '-LocalPort 22', '-Profile Any'):
+            self.assertIn(marker, script)
+        self.assertIn('vm-ssh.ps1', (WIN / 'specialize.ps1').read_text())
+
+
 class Lists(unittest.TestCase):
     def test_store_essentials_are_never_removed(self):
         removed = set(rows('remove-appx.txt'))

@@ -168,11 +168,10 @@ function github_ssh
 
     # Fetch public repos over https; push everything to GitHub over SSH.
     run git config --global url.git@github.com:.pushInsteadOf https://github.com/
-    if test $PROFILE = desktop
-        run systemctl --user enable --now ssh-agent.socket
-        github_ssh_agent
-        github_ssh_keyring $key
-    end
+    # An agent to unlock a passphrase key into (WSL runs systemd too); the login keyring is desktop-only.
+    run systemctl --user enable --now ssh-agent.socket
+    github_ssh_agent
+    test $PROFILE = desktop; and github_ssh_keyring $key
     github_ssh_check $key
     return 0
 end

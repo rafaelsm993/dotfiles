@@ -362,6 +362,19 @@ function test_git_phase_restores_github_ssh_key_from_the_drive
     assert_contains 'dotfiles-ssh-keys remember' $out
 end
 
+function test_git_phase_on_wsl_starts_the_ssh_agent_too
+    # A passphrase key needs an agent to unlock into; WSL runs systemd (wsl.conf), but has no login keyring.
+    set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
+    echo fixture >$backup/id_ed25519_github
+    echo fixture-pub >$backup/id_ed25519_github.pub
+    set -l out (env DOTFILES_SSH_BACKUP=$backup fish $REPO_ROOT/bootstrap.fish --dry-run --profile wsl --only git 2>&1)
+    rm -rf $backup
+    assert_contains 'systemctl --user enable --now ssh-agent.socket' $out; or return 1
+    if string match -q -- '*dotfiles-ssh-keys remember*' $out
+        echo '  keyring step ran on wsl'; return 1
+    end
+end
+
 function test_git_phase_imports_a_key_from_any_path_and_backs_it_up
     set -l dir (mktemp -d -t dotfiles-key.XXXXXXXX)
     set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)

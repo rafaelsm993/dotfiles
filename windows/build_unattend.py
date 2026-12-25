@@ -52,7 +52,7 @@ WIM_LIMIT = 4 * 1024 ** 3 - 1  # largest single file ISO 9660 (and FAT32) handle
 SWM_PART_MB = '3800'
 
 
-def render(user, password, target, computer_name=None):
+def render(user, password, target, computer_name=None, ssh_pubkey=None):
     if not password:
         raise ValueError('a Windows password is required')
     if target not in INSTALL_TO:
@@ -69,19 +69,23 @@ def render(user, password, target, computer_name=None):
     if left != ['EXTRACT', 'FILES']:
         raise ValueError(f'template placeholders not filled: {left}')
     # Scripts last: their own text may contain {{ }} and must not be treated as placeholders.
-    files = '\n'.join(f'    <File path="{SCRIPTS}\\{name}">{escape((HERE / name).read_text())}</File>'
-                      for name in EMBEDDED)
+    embedded = {name: (HERE / name).read_text() for name in EMBEDDED}
+    if target == 'vm' and ssh_pubkey:   # test VMs only: the host checks them over SSH
+        embedded['vm-ssh.ps1'] = (HERE / 'vm-ssh.ps1').read_text()
+        embedded['vm-ssh.key'] = ssh_pubkey.strip() + '\n'
+    files = '\n'.join(f'    <File path="{SCRIPTS}\\{name}">{escape(content)}</File>'
+                      for name, content in embedded.items())
     text = text.replace('{{EXTRACT}}', escape((HERE / 'extract.ps1').read_text()))
     return text.replace('{{FILES}}', files)
 
 
-def build(out, user, password, target, *, computer_name=None):
+def build(out, user, password, target, *, computer_name=None, ssh_pubkey=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     answer = out / 'autounattend.xml'
     fd = os.open(answer, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w', newline='\n') as stream:
-        stream.write(render(user, password, target, computer_name))
+        stream.write(render(user, password, target, computer_name, ssh_pubkey))
     os.chmod(answer, 0o600)  # an older copy keeps its mode through O_TRUNC
     return answer
 
@@ -138,12 +142,17 @@ def main(argv=None):
     parser.add_argument('--merge', type=Path, metavar='WIN11_ISO',
                         help='also write <out>/win11-unattended.iso (needs 7z, wimlib-imagex, xorriso)')
     parser.add_argument('--computer-name')
+    parser.add_argument('--ssh-pubkey', type=Path, metavar='PUBKEY',
+                        help='vm only: install the OpenSSH server and trust this public key (host-run checks)')
     args = parser.parse_args(argv)
     password = getpass.getpass(f'Windows password for {args.user}: ')
     if getpass.getpass('Same password again: ') != password:
         print('the passwords differ; nothing written', file=sys.stderr)
         return 1
-    answer = build(args.out, args.user, password, args.target, computer_name=args.computer_name)
+    if args.ssh_pubkey and args.target != 'vm':
+        parser.error('--ssh-pubkey is for --target vm only')
+    pubkey = args.ssh_pubkey.read_text() if args.ssh_pubkey else None
+    answer = build(args.out, args.user, password, args.target, computer_name=args.computer_name, ssh_pubkey=pubkey)
     print(f'wrote {answer}')
     if args.merge:
         print(f'merging into a copy of {args.merge} (a few minutes)...')
