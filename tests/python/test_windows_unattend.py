@@ -173,6 +173,9 @@ class Lists(unittest.TestCase):
         self.assertIn('keybinds.ps1', load().EMBEDDED)
         self.assertIn('keybinds.ps1', (WIN / 'first-logon.ps1').read_text())
         self.assertIn('Microsoft.PowerToys', rows('apps.txt'))
+        # PowerToys only remaps while it runs: it must start at every sign-in, not just once.
+        self.assertIn(r"'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'", keys)
+        self.assertIn("'PowerToys'", keys)
 
     def test_wsl_install_runs_the_same_one_line_start_as_linux(self):
         url = re.search(r'https://raw\.githubusercontent\.com/\S+/get\.sh', (ROOT / 'get.sh').read_text()).group(0)

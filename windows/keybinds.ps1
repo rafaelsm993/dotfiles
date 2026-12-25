@@ -91,6 +91,9 @@ if (Test-Path $ptSettings) {
 }
 $powertoys = First-Existing @("$env:LOCALAPPDATA\PowerToys\PowerToys.exe", "$env:ProgramFiles\PowerToys\PowerToys.exe")
 if ($powertoys) {
+    # Shortcuts only work while PowerToys runs; a fresh install does not start it at sign-in by itself.
+    New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'PowerToys' `
+        -Value "`"$powertoys`"" -PropertyType String -Force | Out-Null
     Get-Process PowerToys -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Process $powertoys
     Write-Host "Keybinds set: $($global.Count) PowerToys shortcuts."
