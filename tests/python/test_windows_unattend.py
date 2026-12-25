@@ -150,6 +150,18 @@ class Lists(unittest.TestCase):
         self.assertIn("os.getenv 'TMPDIR' or os.getenv 'TEMP'", lua)
         self.assertIn("os.getenv 'USER' or os.getenv 'USERNAME'", lua)
 
+    def test_first_logon_starts_the_native_bootstrap_not_wsl(self):
+        # Native Windows replaces WSL: no Arch distro on a fresh install.
+        logon = (WIN / 'first-logon.ps1').read_text()
+        self.assertIn(r'$dir\bootstrap.ps1', logon)
+        self.assertNotIn('install-wsl', logon)
+        embedded = load().EMBEDDED
+        self.assertIn('bootstrap.ps1', embedded)
+        self.assertFalse({'install-wsl.ps1', 'wsl-init.sh'} & set(embedded))
+        # The wizard needs a real terminal: WezTerm on a PC, Windows Terminal in a GPU-less VM.
+        for marker in ("Manufacturer -match 'QEMU'", 'wt.exe', "'WezTerm\\wezterm.exe'"):
+            self.assertIn(marker, logon)
+
     def test_windows_one_line_start_hands_off_to_the_same_bootstrap(self):
         ps = (WIN / 'bootstrap.ps1').read_text()
         for marker in ("'Git.Git', 'MSYS2.MSYS2'", "'MSYS2_PATH_TYPE', 'inherit', 'User'", 'winsymlinks:nativestrict',

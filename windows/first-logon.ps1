@@ -1,4 +1,5 @@
-# First sign-in after the unattended install: per-user tweaks (Windows 10 feel), your apps, then Arch WSL.
+# First sign-in after the unattended install: per-user tweaks (Windows 10 feel), your apps, then the
+# native dotfiles bootstrap (fish in MSYS2, no WSL).
 # Log: C:\Windows\Setup\Scripts\first-logon.log
 $dir = 'C:\Windows\Setup\Scripts'
 Start-Transcript -Path "$dir\first-logon.log" -Append
@@ -73,6 +74,14 @@ winget.exe uninstall --id Microsoft.OneDrive --exact --silent --disable-interact
 & "$dir\keybinds.ps1"   # PowerToys shortcuts like the Hyprland ones
 Stop-Process -Name explorer -Force   # Explorer restarts with the new menu/Start/taskbar settings
 
-& "$dir\install-wsl.ps1"
+# The bootstrap wizard needs a real terminal: WezTerm, or Windows Terminal in a VM (QEMU's
+# virtual display has no GPU, so WezTerm never opens there).
+$bootstrap = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $dir\bootstrap.ps1"
+$wezterm = Join-Path $env:ProgramFiles 'WezTerm\wezterm.exe'
+if ((Test-Path $wezterm) -and (Get-CimInstance Win32_ComputerSystem).Manufacturer -notmatch 'QEMU') {
+    Start-Process $wezterm -ArgumentList "start -- $bootstrap"
+} else {
+    Start-Process wt.exe -ArgumentList $bootstrap
+}
 Stop-Transcript
 Read-Host 'Windows is ready. Press Enter to close this window'

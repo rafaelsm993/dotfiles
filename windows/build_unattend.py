@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape
 HERE = Path(__file__).resolve().parent
 SCRIPTS = 'C:\\Windows\\Setup\\Scripts'
 # Written to C:\Windows\Setup\Scripts during setup; these repo files are the only source.
-EMBEDDED = ('specialize.ps1', 'first-logon.ps1', 'install-wsl.ps1', 'keybinds.ps1', 'wsl-init.sh', 'remove-appx.txt', 'apps.txt')
+EMBEDDED = ('specialize.ps1', 'first-logon.ps1', 'bootstrap.ps1', 'keybinds.ps1', 'remove-appx.txt', 'apps.txt')
 SETTINGS = {
     'UI_LANGUAGE': 'en-GB',                         # the only language on the EnglishInternational ISO
     'INPUT_LOCALE': '0409:00000409',                # US keyboard

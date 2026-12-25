@@ -980,6 +980,10 @@ Test (`tests/python/test_windows_unattend.py`, class `Lists`):
         self.assertIn('bootstrap.ps1', load().EMBEDDED)
 ```
 
+**8.1 done early (2026-12-25, before the fresh VM install):** `first-logon.ps1` starts `bootstrap.ps1` in WezTerm,
+or in Windows Terminal in a QEMU VM. `EMBEDDED` swaps `install-wsl.ps1` + `wsl-init.sh` for `bootstrap.ps1`. The
+files themselves and their tests stay until 8.2.
+
 ### Task 8.2: delete every WSL piece [A2, A9]
 
 Delete, in one green checkpoint:
