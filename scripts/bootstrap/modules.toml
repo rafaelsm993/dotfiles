@@ -42,6 +42,23 @@ system = true
 verify_each = ["pacman", "-Q", "--", "{row}"]
 
 [[step]]
+id = "winget"
+title = "Windows tools"
+why = "Installs git, nvim, yazi, lazygit, MSYS2 and the other native Windows tools with winget."
+backend = "windows"
+profiles = ["windows"]
+verify_each = ["winget.exe", "list", "--id", "{row}", "--exact", "--disable-interactivity"]
+
+[[step]]
+id = "links"
+title = "Dotfiles links"
+why = "Links this repo's configs (fish, WezTerm, nvim, yazi, fastfetch) to where the Windows apps read them."
+backend = "windows"
+profiles = ["windows"]
+depends = ["winget"]
+inputs = ["scripts/links-windows.txt", "windows/developer-mode.ps1"]
+
+[[step]]
 id = "aur"
 title = "AUR packages"
 why = "Installs the apps that only exist in the AUR (Arch User Repository) with yay."
@@ -325,6 +342,6 @@ id = "verify"
 title = "Final check"
 why = "Checks that every chosen part is in place and lists anything left to do by hand."
 backend = "verify"
-profiles = ["desktop", "wsl"]
+profiles = ["desktop", "wsl", "windows"]
 
 reads = ["all"]

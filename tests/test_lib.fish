@@ -26,6 +26,14 @@ function test_detect_profile_desktop
     assert_eq desktop "$got"
 end
 
+function test_detect_profile_windows_msys2
+    set -l f (mktemp)
+    echo 'MSYS_NT-10.0-26300 version 3.6.5-22c95533.x86_64 (runneradmin@fv-az1234) (gcc version 15.2.0) 2026-10-01' >$f
+    set -l got (detect_profile $f)
+    rm -f $f
+    assert_eq windows "$got"
+end
+
 function test_profile_list_merges_shared_and_profile_files
     set -l d (mktemp -d)
     printf '%s\n' a b >$d/packages.txt

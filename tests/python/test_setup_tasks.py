@@ -168,6 +168,7 @@ class TaskTests(unittest.TestCase):
     def test_every_task_fails_closed_with_missing_installation(self):
         tasks, repo, home, data, built, calls, codes = self.fixture(list(importlib.import_module('setup_tasks').MODULES), [
             ('package:pacman:fish','packages','scripts/packages.txt','fish'),
+            ('package:winget:Git.Git','winget','scripts/winget-dev.txt','Git.Git'),
             ('package:aur:example','aur','scripts/aur.txt','example'),
             ('app:flatpak:example','flatpak','scripts/flatpak.txt','example'),
             ('app:appimage:Example','appimage','scripts/appimages.txt','Example|o/r|.AppImage'),

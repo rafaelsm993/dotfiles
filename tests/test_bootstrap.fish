@@ -346,6 +346,76 @@ function test_github_check_unlocks_a_passphrase_key_in_the_agent_first
     assert_contains 'GitHub accepts your key: you are rafaelsm993' $out
 end
 
+function test_windows_profile_runs_its_own_steps
+    set -l out (fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only verify 2>&1)
+    assert_contains 'Phase: verification' $out
+end
+
+function test_windows_preflight_needs_msys2_not_arch
+    set -l out (fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only verify 2>&1)
+    assert_contains 'Windows (MSYS2)' $out; or return 1
+    if string match -q -- '*Arch Linux detected*' $out
+        echo '  arch check ran on windows'; return 1
+    end
+    # A real (non dry) run outside MSYS2 stops in preflight, before any step.
+    set -l real (fish $REPO_ROOT/bootstrap.fish --profile windows --only verify 2>&1 </dev/null)
+    assert_contains 'the windows profile runs inside MSYS2' $real; or return 1
+    if string match -q -- '*Phase:*' $real
+        echo '  a step ran outside MSYS2'; return 1
+    end
+end
+
+function test_winget_phase_installs_each_listed_id
+    set -l out (fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only winget 2>&1)
+    for id in Git.Git Neovim.Neovim sxyazi.yazi MSYS2.MSYS2
+        assert_contains "winget.exe install --id $id --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" $out; or return 1
+    end
+end
+
+function test_links_phase_links_configs_where_windows_apps_read_them
+    set -l home (mktemp -d)
+    set -l out (env USERPROFILE=$home LOCALAPPDATA=$home/AppData/Local APPDATA=$home/AppData/Roaming \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only links 2>&1)
+    rm -rf $home
+    assert_contains "ln -sfn $REPO_ROOT/config/editor/nvim/.config/nvim $home/AppData/Local/nvim" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/terminal/yazi/.config/yazi $home/AppData/Roaming/yazi/config" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/shell/fish/.config/fish $home/.config/fish" $out; or return 1
+    # Unprivileged symlinks need Developer Mode (Windows asks for admin once).
+    assert_contains 'AllowDevelopmentWithoutDevLicense' $out
+end
+
+function test_windows_links_back_up_then_link_and_skip_when_linked
+    set -l home (mktemp -d)
+    mkdir -p $home/.config/fish
+    echo old >$home/.config/fish/config.fish
+    set -l out (env USERPROFILE=$home LOCALAPPDATA=$home/l APPDATA=$home/r fish -c '
+        set -g REPO_ROOT $argv[1]
+        source $REPO_ROOT/scripts/lib.fish
+        source $REPO_ROOT/scripts/bootstrap/phases/windows.fish
+        windows_links_ok; and echo EARLY_OK
+        windows_links; and windows_links_ok; and echo FIRST_OK
+        windows_links' $REPO_ROOT 2>&1)
+    set -l linked (readlink $home/.config/fish)
+    set -l backup (cat $home/.config/fish.pre-dotfiles/config.fish)
+    rm -rf $home
+    assert_eq "$REPO_ROOT/config/shell/fish/.config/fish" "$linked"; or return 1
+    assert_eq old "$backup"; or return 1
+    if string match -q -- '*EARLY_OK*' $out
+        echo '  links reported ok before linking'; return 1
+    end
+    assert_contains FIRST_OK $out; or return 1
+    assert_contains "$home/r/yazi/config already linked" $out
+end
+
+function test_links_phase_links_configs_where_windows_apps_read_them
+    set -l out (env USERPROFILE=/c/Users/u LOCALAPPDATA=/c/Users/u/AppData/Local APPDATA=/c/Users/u/AppData/Roaming \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only links 2>&1)
+    assert_contains 'developer-mode.ps1' $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/editor/nvim/.config/nvim /c/Users/u/AppData/Local/nvim" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/shell/fish/.config/fish /c/Users/u/.config/fish" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/terminal/yazi/.config/yazi /c/Users/u/AppData/Roaming/yazi/config" $out
+end
+
 function test_git_phase_restores_github_ssh_key_from_the_drive
     set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
     echo fixture >$backup/id_ed25519_github

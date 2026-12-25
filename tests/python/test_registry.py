@@ -17,7 +17,7 @@ DESKTOP = ('packages aur appsdrive flatpak appimage stow mise npm sfplugins omp 
 WSL = 'packages wslconf stow mise npm sfplugins omp herdr shell git repos verify'.split()
 OPT_IN = {'projects', 'repos', 'hermes', 'loginactivate', 'vmguest'}
 RERUN = {'appsdrive', 'services', 'desktop', 'herdr', 'git', 'hermes'}
-DEPENDENCIES = dict(aur=('packages',), appsdrive=('packages',),
+DEPENDENCIES = dict(links=('winget',), aur=('packages',), appsdrive=('packages',),
                     flatpak=('packages', 'appsdrive'), appimage=('appsdrive',),
                     mise=('stow',), npm=('mise',), sfplugins=('mise',),
                     omp=('stow',), herdr=('stow', 'npm'), rust=('packages',),
@@ -30,7 +30,7 @@ OWNERS = dict(mise='config:shell/mise', omp='config:shell/fish',
               login='config:desktop/screen-themes', obs='config:apps/obs',
               vivaldi='config:apps/vivaldi', hermes='feature:hermes',
               loginactivate='feature:loginactivate', vmguest='feature:vmguest', repos='feature:repos')
-BACKENDS = dict(packages='packages', aur='packages', appsdrive='storage',
+BACKENDS = dict(packages='packages', winget='windows', links='windows', aur='packages', appsdrive='storage',
                 flatpak='applications', appimage='applications', stow='dotfiles',
                 wslconf='dotfiles', mise='runtimes', npm='runtimes', rust='runtimes',
                 sfplugins='salesforce', omp='shell', herdr='shell', shell='shell',
@@ -42,6 +42,11 @@ BACKENDS = dict(packages='packages', aur='packages', appsdrive='storage',
 class Contract(unittest.TestCase):
     def setUp(self):
         self.reg = registry.load()
+
+    def test_windows_is_a_known_profile(self):
+        self.assertIn('windows', registry.PROFILES)
+        reg = registry.load()
+        self.assertEqual(reg.phases('windows'), [i for i in reg.order if 'windows' in reg.steps[i].profiles])
 
     def test_phase_order_per_profile_is_unchanged(self):
         self.assertEqual(self.reg.phases('desktop'), DESKTOP)

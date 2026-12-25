@@ -4,12 +4,16 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import registry  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 # Where the setup runs decides the profile; a test VM is a desktop plus guest tools.
-MACHINES = {'pc': 'desktop', 'vm': 'desktop', 'wsl': 'wsl'}
+MACHINES = {'pc': 'desktop', 'vm': 'desktop', 'wsl': 'wsl', 'windows': 'windows'}
 
 
 def _virt():
@@ -67,10 +71,13 @@ def drive_report_for(repo):
 
 def detect_machine(version_file=Path('/proc/version'), *, virt=_virt):
     try:
-        if 'microsoft' in Path(version_file).read_text().lower():
-            return 'wsl'
+        text = Path(version_file).read_text()
     except OSError:
-        pass
+        text = ''
+    if 'microsoft' in text.lower():
+        return 'wsl'
+    if re.match(r'(MSYS|MINGW64|UCRT64|CYGWIN)_NT', text, re.I):
+        return 'windows'   # before virt(): MSYS2 has no systemd-detect-virt
     return 'vm' if virt() not in ('', 'none') else 'pc'
 
 
@@ -82,7 +89,7 @@ def read_rows(path):
 
 
 def backend_inputs(repo, profile):
-    if profile not in ('desktop', 'wsl'):
+    if profile not in registry.PROFILES:
         raise ValueError('unknown profile: ' + profile)
     result = subprocess.run(['fish', str(repo / 'bootstrap.fish'), '--profile', profile,
                              '--print-catalog-inputs'], capture_output=True, text=True, check=True)
@@ -107,6 +114,7 @@ def catalog(repo, profile):
                            phase=phase, source=source, source_row=row))
 
     for kind, prefix, phase in [('packages', 'package:pacman:', 'packages'),
+                                 ('winget-dev', 'package:winget:', 'winget'),
                                  ('aur', 'package:aur:', 'aur'),
                                  ('flatpak', 'app:flatpak:', 'flatpak'),
                                  ('appimages', 'app:appimage:', 'appimage'),
@@ -120,7 +128,7 @@ def catalog(repo, profile):
                 if kind == 'appimages' and len(row.split('|')) < 3:
                     raise ValueError('malformed AppImage row: scripts/' + name + ': ' + row)
                 add(prefix + key, phase, 'scripts/' + name, row,
-                    required=(kind == 'packages'))
+                    required=(kind in ('packages', 'winget-dev')))
     for entry in backend['configs']:
         add('config:' + entry, 'stow', 'scripts/bootstrap/profiles.fish', entry)
     if 'projects' in backend['phases']:
@@ -251,7 +259,7 @@ def main(argv=None):
                                             'diff', 'generations', 'sync'))
     parser.add_argument('step', nargs='?', help='undo: the step to undo (omit to list)')
     parser.add_argument('--confirm-reset', action='store_true', help='explicitly delete progress only, never installed files')
-    parser.add_argument('--profile', choices=('desktop', 'wsl'))
+    parser.add_argument('--profile', choices=registry.PROFILES)
     parser.add_argument('--machine', choices=tuple(MACHINES))
     parser.add_argument('--selection', type=Path)
     args = parser.parse_args(argv)
@@ -259,7 +267,7 @@ def main(argv=None):
         detected = detect_machine()
         # An explicit --profile that contradicts detection wins (e.g. preview wsl on a PC).
         args.machine = detected if args.profile in (None, MACHINES[detected]) else (
-            'wsl' if args.profile == 'wsl' else 'pc')
+            args.profile if args.profile in ('wsl', 'windows') else 'pc')
     if args.profile is None:
         args.profile = MACHINES[args.machine]
     try:

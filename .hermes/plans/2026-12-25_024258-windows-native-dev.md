@@ -459,8 +459,19 @@ end
             set -g PHASES (registry_list phases windows)
 ```
 
-Also add `windows` to `"profiles"` of the shared steps in `modules.toml`: `mise`, `npm`, `sfplugins`, `omp`,
-`herdr`, `git`, `repos`, `verify`. No Linux-only step gets it.
+In W1 only `verify` gets `windows` in its `profiles`. Each other shared step (`mise`, `npm`, `sfplugins`,
+`omp`, `herdr`, `git`, `repos`) gets it in the wave that gives it a Windows-ready dependency chain. The
+registry rejects a step whose dependencies (e.g. `stow`) don't run earlier in the same profile.
+(Deviation recorded in the W1 handoff.)
+
+**Done in W1, deviations from this text:**
+- `registry_list` (`profiles.fish`) ended in `string split`, which exits 1 when there is nothing to split.
+  Any one-step profile therefore "failed" `set_profile_vars`. It now returns python's status only.
+- The `--help` loop and the "valid profiles" message in `cli.fish` list `windows`; `registry.py`'s usage
+  line derives from `PROFILES`.
+- The test asserts `Phase: verification` (the real header), not `Phase: verify`.
+- Known gap for W2+: `verify` on the windows profile still checks Linux-only items (e.g. the Bibata
+  cursor). Every wave that adds a windows step must also make verify skip Linux-only checks on windows.
 
 **Step 4:** gate. The golden (`tests/fixtures/verifier-golden.json`) may change. If
 `test_behaviour_matches_the_recorded_golden` fails, regenerate it with
@@ -617,6 +628,35 @@ non-zero with "core packages updated", run it twice in a row (`pacman -Syu --noc
 
 ---
 
+### W2 result (2026-12-25, live in the VM over SSH)
+
+- All 13 winget IDs exist (`winget show`). The first run installed 12; Git was already there. The second run
+  skipped all 13. `exit: 0`.
+- fish in MSYS2 finds every tool: Git for Windows `2.56.1.windows.2`, nvim `0.13.0`, yazi/lazygit/fd/rg/
+  fastfetch/zig via `WinGet\Links`, oh-my-posh via `WindowsApps`.
+- `jq` resolves to MSYS2's `/usr/bin/jq` first. The winget `jqlang.jq` row is redundant; it's kept until a
+  native consumer is shown not to need it.
+
+Deviations found by the live runs (each with a RED test first):
+1. **MSYS2 first-start setup never ran.** `/etc/profile` runs `/etc/post-install/*.post` (keyring, `/dev/shm`,
+   `/etc/mtab`) only when `$HOME` does not exist, and Windows sshd (and some tools) set `HOME`. Without it
+   pacman fails with "keyring is not writable". `bootstrap.ps1` now runs those scripts explicitly and throws
+   if `etc\pacman.d\gnupg` is still missing.
+2. **`bootstrap.sh` refused MSYS2** ("This script targets Arch Linux") and would have run
+   `sudo pacman -S fish git stow python`. It now has an `uname -o = Msys` branch that only checks that fish
+   and python3 exist.
+3. **The fish preflight** also required `/etc/arch-release`. On the windows profile it now requires MSYS2
+   (it warns in dry runs on the Linux test host and refuses real runs elsewhere).
+4. **`bootstrap.fish` sources a fixed list of phase files.** `windows` was added to it.
+5. **`bootstrap.ps1` exited 0 when the bootstrap failed.** It now ends with `exit $LASTEXITCODE`.
+6. `irm | iex` takes no arguments, so `DOTFILES_BOOTSTRAP_ARGS` passes options (used for SSH checks).
+7. Frozen contract tests updated on purpose: `BACKENDS` gains `winget`, and the fail-closed fixture gains a
+   winget row (with no rows, verify passed trivially).
+- Gotcha for SSH probes: PowerShell 5.1 splits native-command arguments that contain `"`. Run bash with a
+  `.sh` file, never an inline `-lc "..."` that has double quotes.
+- Flaky under host load: `test_setup_ui …test_real_sigint_restores_terminal_without_start`. It failed once
+  while the VM was busy and passed on the rerun.
+
 ## W3: links instead of stow; the terminal feels like Linux
 
 ### Task 3.1: link table
@@ -739,6 +779,29 @@ without reading it first.
 `os.getenv('DOTFILES_VM')` is set; add that only if the VM check fails.
 
 ---
+
+### W3 result (2026-12-25, live in the VM over SSH)
+
+- `./bootstrap.sh --non-interactive --only links`: the first run linked 5 configs, the second skipped all 5. Both
+  exit 0. Windows `dir /AL` shows real `<SYMLINKD>` entries. Developer Mode = 1.
+- Apps read the links: fish `$__fish_config_dir=/c/Users/user/.config/fish` with vi bindings and the
+  oh-my-posh prompt; nvim `MYVIMRC=C:/Users/user/AppData/Local/nvim/init.lua`, and treesitter parsers compiled
+  on first start (zig works as the C compiler); fastfetch runs.
+
+Deviations from the text above:
+- The link targets were measured in the VM (nvim `stdpath('config')`, `fastfetch --list-config-paths`, fish
+  `$__fish_config_dir`) or taken from the docs (yazi `%AppData%\yazi\config`). **herdr and mise rows are
+  deferred** to the waves that install them on Windows.
+- Developer Mode: `windows/developer-mode.ps1` is idempotent and elevates only when it's off. `phase_links`
+  runs it, and `specialize.ps1` sets it on new installs. The R4 probe showed it was off.
+- Shared helpers `_windows_link_rows` / `windows_links_ok` are used by the backend (skip) and by the wizard
+  verifier `setup_tasks._windows_links`. Don't name it `_links`, which is the stow verifier's helper.
+- WezTerm: `default_prog` is MSYS2 fish with `MSYS2_PATH_TYPE`/`MSYS`/`CHERE_INVOKING`. The opacity file falls
+  back to `TEMP`/`USERNAME`.
+- fish `conf.d`: all 8 files were read. Each already checks before acting (paths, sockets, `command -q`), so no
+  guards were added (Task 3.4 not needed).
+- Frozen tables updated on purpose: `BACKENDS.links`, `DEPENDENCIES.links=('winget',)`.
+- Still open: the WezTerm GUI check in the VM (needs the user's desktop session; the VM has no GPU).
 
 ## W4: git and SSH, the same "passphrase once" behavior
 

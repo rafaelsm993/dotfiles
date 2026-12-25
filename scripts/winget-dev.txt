@@ -1,0 +1,15 @@
+# Native Windows tools for the windows profile (winget IDs, checked with winget show in the test VM).
+# Apps (WezTerm, Obsidian, Vivaldi...) live in windows/apps.txt; language runtimes come from mise.
+Git.Git
+GitHub.cli
+JanDeDobbeleer.OhMyPosh
+Neovim.Neovim
+zig.zig
+sxyazi.yazi
+JesseDuffield.lazygit
+sharkdp.fd
+BurntSushi.ripgrep.MSVC
+junegunn.fzf
+jqlang.jq
+Fastfetch-cli.Fastfetch
+MSYS2.MSYS2

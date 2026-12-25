@@ -49,37 +49,46 @@ for arg in "$@"; do
     [ "$arg" != --dry-run ] || DRY_RUN=1
 done
 
-if [ ! -f /etc/arch-release ]; then
-    echo "This script targets Arch Linux." >&2
-    exit 1
-fi
-
 if [ "$(id -u)" = 0 ]; then
     echo "Do not run as root; run as your normal user." >&2
     exit 1
 fi
 
-# Only shell out to sudo/pacman when something is actually missing, so
-# re-running (and --dry-run) stays cheap and needs no password.
-missing=""
-for pkg in fish git stow python; do
-    if ! pacman -Qq "$pkg" >/dev/null 2>&1; then
-        missing="$missing $pkg"
-    fi
-done
-
-if [ -n "$missing" ] && [ "$DRY_RUN" = 1 ]; then
-    echo "==> Dry run: would install prerequisites:$missing"
-    if ! command -v fish >/dev/null 2>&1; then
-        echo "==> Install prerequisites before running the full backend preview."
-        exit 0
-    fi
-elif [ -n "$missing" ]; then
-    echo "==> Installing bootstrap prerequisites:$missing"
-    # shellcheck disable=SC2086
-    sudo pacman -Syu --needed --noconfirm $missing
+if [ "$(uname -o 2>/dev/null)" = Msys ]; then
+    # Native Windows (fish inside MSYS2): windows/bootstrap.ps1 already installed fish, python and
+    # Git for Windows. There is no sudo or stow here, so skip the Arch prerequisites below.
+    for cmd in fish python3; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            echo "missing $cmd: start with windows/bootstrap.ps1" >&2
+            exit 1
+        fi
+    done
+elif [ ! -f /etc/arch-release ]; then
+    echo "This script targets Arch Linux." >&2
+    exit 1
 else
-    echo "==> Bootstrap prerequisites already present (fish, git, stow)"
+    # Only shell out to sudo/pacman when something is actually missing, so
+    # re-running (and --dry-run) stays cheap and needs no password.
+    missing=""
+    for pkg in fish git stow python; do
+        if ! pacman -Qq "$pkg" >/dev/null 2>&1; then
+            missing="$missing $pkg"
+        fi
+    done
+
+    if [ -n "$missing" ] && [ "$DRY_RUN" = 1 ]; then
+        echo "==> Dry run: would install prerequisites:$missing"
+        if ! command -v fish >/dev/null 2>&1; then
+            echo "==> Install prerequisites before running the full backend preview."
+            exit 0
+        fi
+    elif [ -n "$missing" ]; then
+        echo "==> Installing bootstrap prerequisites:$missing"
+        # shellcheck disable=SC2086
+        sudo pacman -Syu --needed --noconfirm $missing
+    else
+        echo "==> Bootstrap prerequisites already present (fish, git, stow)"
+    fi
 fi
 
 if [ "$MODE" = wizard ]; then

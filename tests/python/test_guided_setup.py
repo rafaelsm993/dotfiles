@@ -46,7 +46,27 @@ class DetectMachine(unittest.TestCase):
         self.assertEqual(self.detect('Linux 7.3 cachyos', ''), 'pc')
 
     def test_machine_maps_to_profile(self):
-        self.assertEqual(setup.MACHINES, {'pc': 'desktop', 'vm': 'desktop', 'wsl': 'wsl'})
+        self.assertEqual(setup.MACHINES, {'pc': 'desktop', 'vm': 'desktop', 'wsl': 'wsl', 'windows': 'windows'})
+
+    def test_msys2_is_windows(self):
+        # MSYS2 has no systemd-detect-virt: windows must be decided before virt() runs.
+        def no_virt():
+            raise AssertionError('virt() called on windows')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'version'
+            path.write_text('MSYS_NT-10.0-26300 version 3.6.5-22c95533.x86_64')
+            self.assertEqual(setup.detect_machine(path, virt=no_virt), 'windows')
+
+    def test_profile_flag_accepts_windows(self):
+        self.assertIn('windows', setup.registry.PROFILES)
+
+
+class WindowsCatalog(unittest.TestCase):
+    def test_windows_lists_its_winget_tools_and_no_pacman(self):
+        items = {item['id']: item for item in setup.catalog(ROOT, 'windows')}
+        self.assertTrue(items['package:winget:Git.Git']['required'])
+        self.assertEqual(items['package:winget:MSYS2.MSYS2']['phase'], 'winget')
+        self.assertFalse([i for i in items if i.startswith('package:pacman:')])
 
 
 class VmGuestCatalog(unittest.TestCase):

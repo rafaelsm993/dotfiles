@@ -40,7 +40,8 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
         if resume:
             # Reopen the saved choices on the page you left; nothing runs until Start.
             profile = saved['profile']
-            machine = 'vm' if 'feature:vmguest' in saved['selection'] else ('wsl' if profile == 'wsl' else 'pc')
+            machine = 'vm' if 'feature:vmguest' in saved['selection'] else (
+                profile if profile in ('wsl', 'windows') else 'pc')
         review = resume
         while True:
             items = catalog(repo, profile)

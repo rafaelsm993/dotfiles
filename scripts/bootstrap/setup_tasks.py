@@ -167,6 +167,13 @@ def logic(*steps):
     return register
 
 
+@logic('links')
+def _windows_links(c):
+    # Same check the backend uses to skip: every row of links-windows.txt is a symlink into the repo.
+    return c.fish('set -g REPO_ROOT $argv[1]; source $argv[1]/scripts/lib.fish; '
+                  'source $argv[1]/scripts/bootstrap/phases/windows.fish; windows_links_ok', str(c.repo))
+
+
 @logic('prune')
 def _prune(c):
     # Missing pacman itself must not masquerade as all packages absent.

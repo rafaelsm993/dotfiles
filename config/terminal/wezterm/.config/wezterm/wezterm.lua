@@ -13,8 +13,9 @@ local ack_path = runtime and runtime .. '/dotfiles-theme-ack'
 local export_path = config_home .. '/hypr/noctalia.lua'
 local settings_path = config_home .. '/dotfiles/settings.json'
 -- $TMPDIR (default /tmp) is tmpfs: the last opacity survives logout and new
--- windows, and resets at reboot.
-local opacity_path = (os.getenv 'TMPDIR' or '/tmp') .. '/dotfiles-wezterm-opacity-' .. (os.getenv 'USER' or 'user')
+-- windows, and resets at reboot. Windows has TEMP and USERNAME instead.
+local opacity_path = (os.getenv 'TMPDIR' or os.getenv 'TEMP' or '/tmp') .. '/dotfiles-wezterm-opacity-'
+  .. (os.getenv 'USER' or os.getenv 'USERNAME' or 'user')
 
 local function read(path)
   local file = path and io.open(path, 'r')
@@ -293,9 +294,13 @@ config.max_fps = 180
 config.prefer_egl = true
 config.enable_wayland = false;
 
--- Windows host: open straight into the Arch WSL distro, where herdr runs.
+-- Native Windows: fish from MSYS2 driving Windows tools, with the Windows PATH and
+-- the Windows home as $HOME (docs/WINDOWS-NATIVE.md).
 if wezterm.target_triple:find('windows') then
-  config.default_prog = { 'wsl.exe', '-d', 'archlinux', '--cd', '~' }
+  config.default_prog = { 'C:/msys64/usr/bin/fish.exe', '-l' }
+  config.set_environment_variables = {
+    MSYS2_PATH_TYPE = 'inherit', MSYS = 'winsymlinks:nativestrict', CHERE_INVOKING = '1',
+  }
 end
 
 -- DEBUG: press CTRL+SHIFT+L in wezterm to open the overlay

@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 import tomllib
 
-PROFILES = ('desktop', 'wsl')
+PROFILES = ('desktop', 'wsl', 'windows')
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,7 @@ def main(argv):
     elif argv == ['opt-in']:
         print(' '.join(i for i in reg.order if i in reg.opt_in()))
     else:
-        print('usage: registry.py phases desktop|wsl | opt-in', file=sys.stderr)
+        print('usage: registry.py phases ' + '|'.join(PROFILES) + ' | opt-in', file=sys.stderr)
         return 2
     return 0
 

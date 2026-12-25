@@ -98,6 +98,9 @@ function detect_profile
     set -q argv[1]; and set version_file $argv[1]
     if grep -qi microsoft $version_file 2>/dev/null
         echo wsl
+    else if grep -qiE '^(MSYS|MINGW64|UCRT64|CYGWIN)_NT' $version_file 2>/dev/null
+        # fish inside MSYS2 driving native Windows tools (docs/WINDOWS-NATIVE.md)
+        echo windows
     else
         echo desktop
     end

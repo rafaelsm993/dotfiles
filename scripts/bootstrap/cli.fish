@@ -1,7 +1,7 @@
 function usage
     echo "Usage: ./bootstrap.fish [options]"
     echo
-    echo "  --profile NAME  wsl or desktop (default: auto-detected, now: $PROFILE)"
+    echo "  --profile NAME  wsl, desktop or windows (default: auto-detected, now: $PROFILE)"
     echo "  --dry-run       print actions without executing them"
     echo "  --force         redo steps that are normally skipped when present"
     echo "  --only PHASE    run only these phases (repeatable)"
@@ -10,7 +10,7 @@ function usage
     echo "  --screen-theme NAME  rei, anime-sea, moon-wreck or berserk (explicit preset override)"
     echo "  --help          show this message"
     echo
-    for p in wsl desktop
+    for p in wsl desktop windows
         set -l saved $PROFILE
         set PROFILE $p
         set_profile_vars
@@ -78,7 +78,7 @@ function bootstrap_parse_args
     end
 
     if not set_profile_vars
-        log_error "unknown profile: $PROFILE (valid: wsl desktop)"
+        log_error "unknown profile: $PROFILE (valid: wsl desktop windows)"
         return 2
     end
 
@@ -124,11 +124,21 @@ end
 function preflight
     log_info "Preflight checks"
 
-    if not test -f /etc/arch-release
+    if test $PROFILE = windows
+        if test (uname -o) = Msys
+            log_ok "Windows (MSYS2) detected"
+        else if test $DOTFILES_DRY_RUN -eq 1
+            log_warn "Windows (MSYS2) expected, found "(uname -o)" - dry run only"
+        else
+            log_error "the windows profile runs inside MSYS2 (start it with windows/bootstrap.ps1)"
+            return 1
+        end
+    else if not test -f /etc/arch-release
         log_error "This script targets Arch Linux."
         return 1
+    else
+        log_ok "Arch Linux detected"
     end
-    log_ok "Arch Linux detected"
 
     if test (id -u) -eq 0
         log_error "Do not run as root. Run as your normal user; sudo is invoked per-step."

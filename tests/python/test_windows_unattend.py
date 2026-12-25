@@ -132,6 +132,42 @@ class Unattend(unittest.TestCase):
 
 
 class Lists(unittest.TestCase):
+    def test_windows_gets_developer_mode_for_config_symlinks(self):
+        # MSYS=winsymlinks:nativestrict needs it: without it a normal (non-elevated) user cannot ln -s.
+        marker = 'AllowDevelopmentWithoutDevLicense'
+        self.assertIn(marker, (WIN / 'specialize.ps1').read_text())
+        script = (WIN / 'developer-mode.ps1').read_text()
+        for text in (marker, '-Verb RunAs', 'WindowsBuiltInRole]::Administrator'):
+            self.assertIn(text, script)
+
+    def test_wezterm_on_windows_starts_msys2_fish(self):
+        lua = (ROOT / 'config/terminal/wezterm/.config/wezterm/wezterm.lua').read_text()
+        self.assertIn("config.default_prog = { 'C:/msys64/usr/bin/fish.exe', '-l' }", lua)
+        self.assertIn("CHERE_INVOKING = '1'", lua)   # keep WezTerm's start folder
+        self.assertIn("MSYS2_PATH_TYPE = 'inherit'", lua)   # Windows tools on fish's PATH
+        self.assertNotIn("'wsl.exe'", lua)
+        # Windows has TEMP/USERNAME, not TMPDIR/USER: the opacity file must still land somewhere real.
+        self.assertIn("os.getenv 'TMPDIR' or os.getenv 'TEMP'", lua)
+        self.assertIn("os.getenv 'USER' or os.getenv 'USERNAME'", lua)
+
+    def test_windows_one_line_start_hands_off_to_the_same_bootstrap(self):
+        ps = (WIN / 'bootstrap.ps1').read_text()
+        for marker in ("'Git.Git', 'MSYS2.MSYS2'", "'MSYS2_PATH_TYPE', 'inherit', 'User'", 'winsymlinks:nativestrict',
+                       'db_home: windows', 'pacman -S --needed --noconfirm fish python jq',
+                       "Join-Path $env:USERPROFILE 'Projects\\dotfiles'", './bootstrap.sh'):
+            self.assertIn(marker, ps)
+        self.assertNotIn('\r', (WIN / 'bootstrap.ps1').read_bytes().decode())
+        # MSYS2 runs its first-start setup (keyring, /dev, mtab) only when $HOME does not exist, which is
+        # never true once HOME is set (Windows sshd sets it): run those scripts explicitly, first.
+        self.assertLess(ps.index("& $bash -c 'for f in /etc/post-install/*.post; do . $f; done'"),
+                        ps.index("pacman -Syu"))
+        self.assertIn('etc\\pacman.d\\gnupg', ps)
+        # irm | iex takes no arguments: automation (SSH checks, first logon) passes bootstrap.sh options here.
+        self.assertIn('./bootstrap.sh $env:DOTFILES_BOOTSTRAP_ARGS', ps)
+        # The bootstrap's own result is the script's result (a failed step must not look like success).
+        self.assertTrue(ps.rstrip().endswith('exit $LASTEXITCODE'))
+
+
     def test_store_essentials_are_never_removed(self):
         removed = set(rows('remove-appx.txt'))
         keep = {'Microsoft.DesktopAppInstaller', 'Microsoft.WindowsStore', 'Microsoft.WindowsTerminal',

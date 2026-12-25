@@ -1,0 +1,9 @@
+# Config links for the windows profile (replaces stow): repo path | where the Windows app reads it.
+# %VAR% is a Windows environment variable. Paths measured in the test VM (nvim stdpath, fastfetch
+# --list-config-paths, fish $__fish_config_dir) or documented (yazi: %AppData%\yazi\config).
+# herdr and mise get their rows in the waves that install them on Windows.
+config/shell/fish/.config/fish             | %USERPROFILE%/.config/fish
+config/terminal/wezterm/.config/wezterm    | %USERPROFILE%/.config/wezterm
+config/shell/fastfetch/.config/fastfetch   | %USERPROFILE%/.config/fastfetch
+config/editor/nvim/.config/nvim            | %LOCALAPPDATA%/nvim
+config/terminal/yazi/.config/yazi          | %APPDATA%/yazi/config
