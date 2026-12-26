@@ -125,7 +125,8 @@ def menu_key(key, cursor, count):
     return cursor, None
 MACHINES = {'pc': ('desktop', 'This PC (bare-metal desktop)'),
             'vm': ('desktop', 'Test VM (desktop + SSH from the host + guest tools)'),
-            'wsl': ('wsl', 'WSL inside Windows')}
+            'wsl': ('wsl', 'WSL inside Windows'),
+            'windows': ('windows', 'This PC (native Windows, fish in MSYS2)')}
 
 
 class WizardModel:
@@ -241,8 +242,10 @@ class WizardModel:
             rows = ([row('action:resume', 'Resume saved setup (re-probe actual conditions)')] if self.existing_run else [])
             rows.append(row('action:new', 'New setup (nothing runs until Start)'))
             if self.catalog_loader is not None:
+                # MSYS2 can only run the windows profile, and Linux can't run it: offer the same platform.
+                on_windows = 'windows' in (self.detected, self.profile)
                 rows.extend(row('machine:' + key, 'Installing on: ' + label + (' (detected)' if key == self.detected else ''))
-                            for key, (_, label) in MACHINES.items())
+                            for key, (_, label) in MACHINES.items() if (key == 'windows') == on_windows)
             return rows
         if self.page == 1:
             platform = [x for x in self.items if x['kind'] in ('package', 'tool')]

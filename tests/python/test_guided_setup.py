@@ -133,6 +133,23 @@ class MachinePage(unittest.TestCase):
         model.toggle('machine:wsl')
         self.assertEqual((model.machine, model.profile, loaded), ('wsl', 'wsl', ['wsl']))
 
+    def test_windows_offers_only_itself(self):
+        # Fresh VM, 2026-12-25: the wizard on MSYS2 listed only Linux machines; each one switched the
+        # catalog to desktop/wsl steps, which can't run on Windows.
+        loaded = []
+        model = setup_ui.WizardModel(catalog_items('desktop'), resolve, repo='/r', profile='windows',
+                                     machine='windows', catalog_loader=lambda p: loaded.append(p) or catalog_items(p))
+        machines = [r for r in model.rows() if r['id'].startswith('machine:')]
+        self.assertEqual([r['id'] for r in machines], ['machine:windows'])
+        self.assertIn('(detected)', machines[0]['label'])
+        self.assertTrue(model.is_selected('machine:windows'))
+        model.toggle('machine:windows')
+        self.assertEqual((model.machine, model.profile, loaded), ('windows', 'windows', []))
+
+    def test_linux_never_offers_windows(self):
+        model, _ = self.model('pc')
+        self.assertNotIn('machine:windows', [r['id'] for r in model.rows()])
+
     def test_enter_on_machine_row_selects_it_and_decision_records_it(self):
         model, _ = self.model('pc')
         model.cursor = [r['id'] for r in model.rows()].index('machine:vm')
