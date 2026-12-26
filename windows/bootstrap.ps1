@@ -32,8 +32,15 @@ $nsswitch = "$msys\etc\nsswitch.conf"
 if ($LASTEXITCODE -ne 0) { throw "MSYS2 packages failed (exit $LASTEXITCODE)" }
 $repo = Join-Path $env:USERPROFILE 'Projects\dotfiles'   # same place as get.sh on Linux ($HOME/Projects)
 if (-not (Test-Path $repo)) {
-    git.exe clone https://github.com/rafaelsm993/dotfiles $repo
+    # LF even before .gitattributes is read: Git for Windows defaults to core.autocrlf=true.
+    git.exe -c core.autocrlf=false clone https://github.com/rafaelsm993/dotfiles $repo
     if ($LASTEXITCODE -ne 0) { throw 'git clone failed' }
+} elseif (-not (git.exe -C $repo status --porcelain)) {
+    # A rerun picks up fixes; a clone with local changes is left as it is.
+    git.exe -C $repo pull --ff-only
+    if ($LASTEXITCODE -ne 0) { Write-Warning "could not update $repo; using it as it is" }
+} else {
+    Write-Warning "$repo has local changes; using it without updating"
 }
 $posix = & "$msys\usr\bin\cygpath.exe" -u $repo
 # irm | iex takes no arguments: set DOTFILES_BOOTSTRAP_ARGS (e.g. '--non-interactive --only winget') to pass options.

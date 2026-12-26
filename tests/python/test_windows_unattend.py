@@ -186,6 +186,13 @@ class Lists(unittest.TestCase):
         for marker in ("Manufacturer -match 'QEMU'", 'wt.exe', "'WezTerm\\wezterm.exe'"):
             self.assertIn(marker, logon)
 
+    def test_rerunning_the_one_liner_updates_a_clean_clone(self):
+        # Rerun on 2026-12-25 kept a stale clone (pre-.gitattributes, CRLF) and failed the same way again.
+        ps = (WIN / 'bootstrap.ps1').read_text()
+        self.assertIn('pull --ff-only', ps)
+        self.assertIn('status --porcelain', ps)        # never touch a clone with local changes
+        self.assertIn('-c core.autocrlf=false clone', ps)
+
     def test_windows_one_line_start_hands_off_to_the_same_bootstrap(self):
         ps = (WIN / 'bootstrap.ps1').read_text()
         for marker in ("'Git.Git', 'MSYS2.MSYS2'", "'MSYS2_PATH_TYPE', 'inherit', 'User'", 'winsymlinks:nativestrict',
