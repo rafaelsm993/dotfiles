@@ -984,9 +984,20 @@ Test (`tests/python/test_windows_unattend.py`, class `Lists`):
 or in Windows Terminal in a QEMU VM. `EMBEDDED` swaps `install-wsl.ps1` + `wsl-init.sh` for `bootstrap.ps1`. The
 files themselves and their tests stay until 8.2.
 
+**Fresh install #1 (2026-12-25) hung at "Installing 58%"** for more than 50 minutes after `specialize.ps1`. The VM
+was nearly idle (about 6 CPU-s/min, no disk or network traffic). New since the last good install: the OpenSSH
+capability install inside specialize. The exact cause is unconfirmed, but it is the only heavy new step, so it
+moved:
+- `vm-ssh.ps1` now runs at the start of `first-logon.ps1` (try/catch, so it can't block the apps).
+- The WSL `dism` features are no longer enabled in specialize (part of 8.2, done early).
+- Developer Mode in specialize uses `Set-Value`, and `developer-mode.ps1` creates the key only when it's
+  missing. Both used `New-Item -Force`, which empties an existing registry key.
+
 ### Task 8.2: delete every WSL piece [A2, A9]
 
 Delete, in one green checkpoint:
+- `windows/specialize.ps1` lines enabling `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`
+  (seen still running in the 2026-12-25 fresh install), and their test markers;
 - `windows/install-wsl.ps1` and `windows/wsl-init.sh`; drop both from `EMBEDDED`;
 - from `tests/python/test_windows_unattend.py`: the tests that read those files, found with
   `grep -n "install-wsl\|wsl-init\|wsl.conf" tests/python/test_windows_unattend.py`. Today that's

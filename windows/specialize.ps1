@@ -31,12 +31,6 @@ Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search' 'DisableWeb
 Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR' 'AllowGameDVR' 0                            # no background game recording
 Set-Value 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 0            # Fast Startup off: a real shutdown
 
-# WSL 2 needs both; the reboot after this pass turns them on.
-dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
-dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
 # Developer Mode: a normal user can create symlinks (the bootstrap links its configs).
-New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' | Out-Null
-New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -Name AllowDevelopmentWithoutDevLicense -PropertyType DWord -Value 1 -Force | Out-Null
-# Test VMs built with --ssh-pubkey: an SSH server for host-run checks (never on a real PC).
-if (Test-Path "C:\Windows\Setup\Scripts\vm-ssh.ps1") { & "C:\Windows\Setup\Scripts\vm-ssh.ps1" }
+Set-Value 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' 'AllowDevelopmentWithoutDevLicense' 1
 Stop-Transcript

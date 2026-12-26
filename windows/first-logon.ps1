@@ -59,6 +59,12 @@ if ((Get-CimInstance Win32_ComputerSystem).Manufacturer -match 'QEMU') {
     } catch { Write-Warning "SPICE guest tools not installed: $_" }
 }
 
+# Test VMs built with --ssh-pubkey: an SSH server for host-run checks (never on a real PC). Here, not in
+# specialize: installing the OpenSSH capability there hung setup at "Installing 58%".
+if (Test-Path "$dir\vm-ssh.ps1") {
+    try { & "$dir\vm-ssh.ps1" } catch { Write-Warning "SSH server for host checks not set up: $_" }
+}
+
 # App Installer registers winget in the background on a fresh install: wait up to 5 minutes.
 for ($i = 0; $i -lt 60 -and -not (Get-Command winget.exe -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 5 }
 if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {

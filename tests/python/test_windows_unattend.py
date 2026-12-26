@@ -128,7 +128,23 @@ class Unattend(unittest.TestCase):
                        # libvirt's network counts as "Public": open 22 on every profile (VM only).
                        'New-NetFirewallRule', '-LocalPort 22', '-Profile Any'):
             self.assertIn(marker, script)
-        self.assertIn('vm-ssh.ps1', (WIN / 'specialize.ps1').read_text())
+        # Installing the OpenSSH capability during specialize hung setup at 58% (fresh install,
+        # 2026-12-25): it runs at first logon, when Windows and its network are fully up.
+        self.assertNotIn('vm-ssh.ps1', (WIN / 'specialize.ps1').read_text())
+        logon = (WIN / 'first-logon.ps1').read_text()
+        self.assertLess(logon.index(r'$dir\vm-ssh.ps1'), logon.index('winget.exe source update'))
+
+    def test_developer_mode_never_recreates_the_appmodelunlock_key(self):
+        # New-Item -Force on an existing registry key empties it (AppModelUnlock holds other policy values).
+        for name in ('specialize.ps1', 'developer-mode.ps1'):
+            self.assertNotIn("New-Item -Force 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock'",
+                             (WIN / name).read_text(), name)
+            self.assertNotIn("New-Item -Force '$key'", (WIN / name).read_text(), name)
+
+    def test_setup_no_longer_enables_wsl(self):
+        special = (WIN / 'specialize.ps1').read_text()
+        for feature in ('Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform'):
+            self.assertNotIn(feature, special)
 
 
 class Lists(unittest.TestCase):
