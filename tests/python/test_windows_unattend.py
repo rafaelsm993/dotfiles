@@ -166,6 +166,14 @@ class Lists(unittest.TestCase):
         self.assertIn("os.getenv 'TMPDIR' or os.getenv 'TEMP'", lua)
         self.assertIn("os.getenv 'USER' or os.getenv 'USERNAME'", lua)
 
+    def test_a_windows_clone_keeps_lf_line_endings(self):
+        # Git for Windows ships core.autocrlf=true: without this, fish/sh scripts check out with CRLF and
+        # a trailing backslash no longer continues the line (fresh VM, 2026-12-25: lib.fish failed to parse).
+        for path in ('scripts/lib.fish', 'bootstrap.sh', 'windows/bootstrap.ps1', 'config/shell/fish/.config/fish/config.fish'):
+            out = subprocess.run(['git', '-C', str(ROOT), 'check-attr', 'eol', '--', path],
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertTrue(out.strip().endswith('eol: lf'), out)
+
     def test_first_logon_starts_the_native_bootstrap_not_wsl(self):
         # Native Windows replaces WSL: no Arch distro on a fresh install.
         logon = (WIN / 'first-logon.ps1').read_text()

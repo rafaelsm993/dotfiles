@@ -1,0 +1,4 @@
+# LF in every working tree, whatever the machine's git config says. Git for Windows ships
+# core.autocrlf=true, which checks fish/sh scripts out with CRLF: a trailing backslash then no
+# longer continues the line and fish refuses to source the file.
+* text=auto eol=lf

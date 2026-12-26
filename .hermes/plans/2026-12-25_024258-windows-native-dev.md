@@ -993,6 +993,16 @@ moved:
 - Developer Mode in specialize uses `Set-Value`, and `developer-mode.ps1` creates the key only when it's
   missing. Both used `New-Item -Force`, which empties an existing registry key.
 
+**Fresh install #2 (2026-12-25):** setup and first logon completed. The SSH server came up on its own, Developer
+Mode = 1, both WSL features Disabled, no distro, MSYS2 and the clone present. Two problems:
+- The SPICE driver prompt "install this device software?" needed a manual Install: trusting the installer's
+  signer (Red Hat) isn't enough. Still open.
+- **The wizard stopped right after starting.** `bootstrap.fish --print-catalog-inputs` failed: fish could not
+  parse `lib.fish`/`runtimes.fish`. Git for Windows ships `core.autocrlf=true` (system gitconfig), so the
+  clone had CRLF line endings, and a trailing `\` then no longer continues the line. Earlier waves copied
+  files with tar, so they never hit this. Fix: `.gitattributes` `* text=auto eol=lf` (all 419 text blobs were
+  already LF; the test uses `git check-attr eol`).
+
 ### Task 8.2: delete every WSL piece [A2, A9]
 
 Delete, in one green checkpoint:
