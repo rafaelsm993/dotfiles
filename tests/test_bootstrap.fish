@@ -62,6 +62,34 @@ function test_appimage_repairs_launchers_for_existing_binaries
     return $result
 end
 
+function test_appimage_row_with_a_url_downloads_it_directly
+    set -l scratch (mktemp -d)
+    or return 1
+    set -l apps $scratch/home/.local/share/applications
+    mkdir -p $apps $scratch/bin
+    printf '%s\n' '#!/bin/sh' 'exit 1' >$scratch/bin/mountpoint
+    # Bruno and RecompLauncher are already there; only Epic's row downloads.
+    for file in Bruno.AppImage recomplauncher_fixture_amd64.AppImage
+        printf '%s\n' '#!/bin/sh' 'exit 1' >$apps/$file
+        chmod +x $apps/$file
+    end
+    # curl stub: logs its arguments; with -o it writes a fake AppImage.
+    printf '%s\n' '#!/bin/sh' "echo \"\$*\" >>$scratch/curl.log" \
+        'while [ $# -gt 0 ]; do [ "$1" = -o ] && { printf "#!/bin/sh\nexit 1\n" >"$2"; exit 0; }; shift; done' >$scratch/bin/curl
+    chmod +x $scratch/bin/mountpoint $scratch/bin/curl
+    set -l url https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.AppImage
+    # XDG_CONFIG_HOME too: the user's fish config would put /usr/bin ahead of the stubs.
+    env HOME=$scratch/home XDG_CONFIG_HOME=$scratch/home/.config PATH=(string join : $scratch/bin $PATH) \
+        fish $REPO_ROOT/bootstrap.fish --profile desktop --only appimage >/dev/null 2>&1
+    set -l ok 1
+    grep -Fq -- "-o $apps/EpicGamesLauncher.AppImage $url" $scratch/curl.log; or begin; echo '    no direct download'; set ok 0; end
+    grep -Fq api.github.com $scratch/curl.log; and begin; echo '    asked the GitHub API'; set ok 0; end
+    test -x $apps/EpicGamesLauncher.AppImage; or begin; echo '    AppImage not executable'; set ok 0; end
+    grep -Fxq "TryExec=$apps/EpicGamesLauncher.AppImage" $apps/epicgameslauncher.desktop; or begin; echo '    no launcher'; set ok 0; end
+    rm -rf -- $scratch
+    test $ok -eq 1
+end
+
 function test_herdr_phase_links_the_worktree_setup_plugin
     set -l out (_boot --dry-run --profile desktop --only herdr)
     assert_contains "herdr plugin link $REPO_ROOT/apps/herdr-worktree-setup" $out

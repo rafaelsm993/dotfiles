@@ -69,7 +69,10 @@ function phase_appimage
         else if test $DOTFILES_DRY_RUN -eq 1
             log_info "would download the newest $repo asset *$suffix to $bin"
         else
-            set -l url (retry 3 curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=5" | pick_asset $suffix)
+            # Field 2 is a GitHub owner/repo, or a vendor's own always-latest URL (Epic).
+            set -l url $repo
+            string match -q 'https://*' -- $repo
+            or set url (retry 3 curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=5" | pick_asset $suffix)
             if test -z "$url"
                 log_error "$name: no release asset ending in $suffix"
                 set failures (math $failures + 1)
