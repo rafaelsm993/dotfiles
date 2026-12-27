@@ -1,10 +1,12 @@
 import importlib.util
+import json
 import os
 import re
 import shutil
 import stat
 import subprocess
 import tempfile
+import tomllib
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -148,12 +150,46 @@ class Unattend(unittest.TestCase):
 
 
 class Lists(unittest.TestCase):
+    def test_windows_terminal_gets_a_fish_profile_in_tokyo_night(self):
+        fragment = json.loads((ROOT / 'config/terminal/windows-terminal/dotfiles.json').read_text())
+        profile = fragment['profiles'][0]
+        self.assertEqual(profile['name'], 'Fish (dotfiles)')
+        self.assertEqual(profile['guid'], '{9a0e6597-5e55-5cc8-b8aa-d697305da746}')
+        self.assertEqual(profile['commandline'], 'C:\\msys64\\usr\\bin\\fish.exe -l')
+        self.assertEqual(profile['font']['face'], 'JetBrainsMono Nerd Font')
+        scheme = fragment['schemes'][0]
+        self.assertEqual((profile['colorScheme'], scheme['name']), ('Tokyo Night', 'Tokyo Night'))
+        colors = ('black red green yellow blue purple cyan white brightBlack brightRed brightGreen '
+                  'brightYellow brightBlue brightPurple brightCyan brightWhite background foreground').split()
+        self.assertFalse([c for c in colors if c not in scheme])   # fragments need the full colour table
+
+    def test_herdr_config_is_linked_and_its_commands_run_under_cmd(self):
+        rows = dict(tuple(part.strip() for part in line.split('|', 1))
+                    for line in (ROOT / 'scripts/links-windows.txt').read_text().splitlines()
+                    if line.strip() and not line.lstrip().startswith('#'))
+        # The file, not the folder: herdr writes its logs next to config.toml.
+        self.assertEqual(rows['config/terminal/herdr/.config/herdr/config.toml'], '%APPDATA%/herdr/config.toml')
+        toml = tomllib.loads((ROOT / 'config/terminal/herdr/.config/herdr/config.toml').read_text())
+        commands = [k['command'] for k in toml['keys']['command']]
+        # Windows runs key commands through cmd.exe /d /c, which has no `exec`.
+        self.assertFalse([c for c in commands if c.startswith('exec ')], commands)
+
     def test_windows_gets_developer_mode_for_config_symlinks(self):
         # MSYS=winsymlinks:nativestrict needs it: without it a normal (non-elevated) user cannot ln -s.
         marker = 'AllowDevelopmentWithoutDevLicense'
         self.assertIn(marker, (WIN / 'specialize.ps1').read_text())
         script = (WIN / 'developer-mode.ps1').read_text()
-        for text in (marker, '-Verb RunAs', 'WindowsBuiltInRole]::Administrator'):
+        for text in (marker, 'admin.ps1', 'Invoke-AsAdmin'):
+            self.assertIn(text, script)
+
+    def test_one_helper_asks_for_admin_rights(self):
+        admin = (WIN / 'admin.ps1').read_text()
+        for text in ('function Invoke-AsAdmin', '-Verb RunAs', 'WindowsBuiltInRole]::Administrator'):
+            self.assertIn(text, admin)
+
+    def test_ssh_agent_is_turned_on_once_and_survives_reboots(self):
+        script = (WIN / 'ssh-agent.ps1').read_text()
+        for text in ('admin.ps1', 'Invoke-AsAdmin', 'Set-Service ssh-agent -StartupType Automatic', 'Start-Service ssh-agent'):
             self.assertIn(text, script)
 
     def test_wezterm_on_windows_starts_msys2_fish(self):
@@ -299,6 +335,38 @@ class Lists(unittest.TestCase):
             text = (WIN / name).read_text()
             self.assertIn("if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }", text)
             self.assertEqual(text.count('New-Item -Path'), 1, name)
+
+
+spec_wt = importlib.util.spec_from_file_location('wt_settings', WIN / 'wt-settings.py')
+
+
+class WindowsTerminalSettings(unittest.TestCase):
+    def setUp(self):
+        self.wt = importlib.util.module_from_spec(spec_wt)
+        spec_wt.loader.exec_module(self.wt)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'settings.json'
+
+    def test_fish_becomes_default_and_ctrl_v_reaches_nvim_once(self):
+        self.path.write_text(json.dumps({'defaultProfile': '{x}', 'profiles': {'list': []}}), encoding='utf-8')
+        for _ in range(2):
+            self.assertEqual(self.wt.main(str(self.path)), 0)
+        data = json.loads(self.path.read_text(encoding='utf-8'))
+        self.assertEqual(data['defaultProfile'], '{9a0e6597-5e55-5cc8-b8aa-d697305da746}')
+        # Windows Terminal docs: {"id": null, "keys": ...} unbinds a key.
+        self.assertEqual(data['keybindings'], [{'id': None, 'keys': 'ctrl+v'}])
+        self.assertEqual(data['profiles'], {'list': []})
+
+    def test_missing_settings_is_left_for_later(self):
+        self.assertEqual(self.wt.main(str(self.path)), 0)
+        self.assertFalse(self.path.exists())
+
+    def test_settings_with_comments_are_never_rewritten(self):
+        text = '{\n  // mine\n  "defaultProfile": "{x}"\n}\n'
+        self.path.write_text(text, encoding='utf-8')
+        self.assertEqual(self.wt.main(str(self.path)), 0)
+        self.assertEqual(self.path.read_text(encoding='utf-8'), text)
 
 
 if __name__ == '__main__':

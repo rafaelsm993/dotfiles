@@ -360,7 +360,11 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
     """
     repo, home, root = Path(repo).resolve(), Path(home) if home is not None else Path.home(), Path(system_root)
     selected = set(data['selection'])
-    items = [item for item in catalog(repo,data['profile']) if item['id'] in selected]
+    every = catalog(repo,data['profile'])
+    # D12: an owner package/config this profile doesn't have (config:shell/mise on windows) gates nothing;
+    # feature: owners are opt-in switches and always gate.
+    known = {item['id'] for item in every}
+    items = [item for item in every if item['id'] in selected]
     phases = backend_inputs(repo,data['profile'])['phases']
     result = []
     for phase in phases:
@@ -370,7 +374,7 @@ def build_tasks(repo, data, selection_file, *, probe_backend=quiet_probe, home=N
         if phase in ('packages','aur','flatpak','appimage','npm','sfplugins','stow') and not own:
             continue
         owner = OWNERS.get(phase)
-        if owner and owner not in selected:
+        if owner and (owner in known or owner.startswith('feature:')) and owner not in selected:
             continue
         if phase == 'projects' and ('feature:projects' not in selected or not any(x['id'].startswith('project:') for x in own)):
             continue

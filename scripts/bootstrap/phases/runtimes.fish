@@ -24,7 +24,7 @@ function phase_mise
     # Later phases run in this same process, before a login shell activates
     # mise. Shims honour per-directory configs (node 22 in the SF projects).
     if test $DOTFILES_DRY_RUN -eq 0
-        set -gx PATH $HOME/.local/share/mise/shims $PATH
+        mise activate fish --shims | source   # mise's own shim dir: ~/.local/share/mise or %LOCALAPPDATA%\mise
         mise reshim
         mise ls
     end
@@ -40,10 +40,7 @@ function phase_npm
     if not have npm
         if have mise
             log_info "npm not on PATH yet - activating mise for this run"
-            set -l nodebin (mise where node 2>/dev/null)/bin
-            if test -d $nodebin
-                set -gx PATH $nodebin $PATH
-            end
+            mise activate fish --shims | source   # node.exe has no bin/ on Windows; shims work on both
         end
     end
 

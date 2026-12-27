@@ -13,12 +13,21 @@ function phase_hermes
 
     # Ignore a caller's profile-specific HERMES_HOME during install and import.
     set -lx HERMES_HOME $HOME/.hermes
+    # Native Windows Hermes keeps its data in %LOCALAPPDATA%\hermes; C:/... works for MSYS2 and for hermes.exe.
+    test "$PROFILE" = windows; and set HERMES_HOME (_winpath_m $LOCALAPPDATA)/hermes
 
     if have hermes
         log_skip "hermes already installed: "(hermes --version 2>/dev/null)[1]
     else
-        run bash -o pipefail -c 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'; or return 1
-        fish_add_path -g $HOME/.local/bin
+        if test "$PROFILE" = windows
+            # From a file, not [scriptblock]::Create(irm): that form breaks on a UTF-8 BOM (Hermes docs).
+            # -NonInteractive skips the installer's setup stage; this step asks restore/fresh itself.
+            run powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "\$f = Join-Path \$env:TEMP 'hermes-install.ps1'; irm https://hermes-agent.nousresearch.com/install.ps1 -OutFile \$f; & \$f -NonInteractive"; or return 1
+            _windows_refresh_path
+        else
+            run bash -o pipefail -c 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'; or return 1
+            fish_add_path -g $HOME/.local/bin
+        end
     end
 
     set -l mnt (drive_mount)
@@ -64,15 +73,15 @@ function phase_hermes
             configure_hermes_cli
             return $status
     end
-    if test -f $HOME/.hermes/.restored-from; and test "$(cat $HOME/.hermes/.restored-from)" = $zip
+    if test -f $HERMES_HOME/.restored-from; and test "$(cat $HERMES_HOME/.restored-from)" = $zip
         log_skip "Hermes already restored from $zip"
         configure_hermes_cli
         return $status
     end
     # Never overwrite a Hermes that already holds sessions (e.g. the machine
     # the backup came from) unless --force.
-    set -l dbs (path filter -f $HOME/.hermes/state.db $HOME/.hermes/profiles/*/state.db)
-    if set -q dbs[1]; and not test -f $HOME/.hermes/.restored-from; and test $DOTFILES_FORCE -eq 0
+    set -l dbs (path filter -f $HERMES_HOME/state.db $HERMES_HOME/profiles/*/state.db)
+    if set -q dbs[1]; and not test -f $HERMES_HOME/.restored-from; and test $DOTFILES_FORCE -eq 0
         log_warn "existing Hermes data ($dbs[1]) - not importing over it; use --force to overwrite"
         configure_hermes_cli
         return $status
@@ -81,7 +90,7 @@ function phase_hermes
     # re-homes into that profile even with HERMES_HOME at the root, and a
     # second import would nest the backup inside it.
     if run hermes -p default import --force $zip
-        test $DOTFILES_DRY_RUN -eq 1; or echo $zip >$HOME/.hermes/.restored-from
+        test $DOTFILES_DRY_RUN -eq 1; or echo $zip >$HERMES_HOME/.restored-from
         log_ok "Hermes restored from $zip"
     else
         log_error "hermes import failed for $zip"

@@ -112,7 +112,7 @@ height = "90%"
 [[keys.command]]
 key = "prefix+alt+s"
 type = "popup"
-command = "exec fish"
+command = "fish"
 description = "scratch shell"
 width = "80%"
 height = "80%"

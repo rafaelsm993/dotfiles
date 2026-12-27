@@ -351,6 +351,26 @@ function test_windows_profile_runs_its_own_steps
     assert_contains 'Phase: verification' $out
 end
 
+function test_windows_verify_checks_only_what_the_windows_profile_sets_up
+    # Fresh VM, 2026-12-25: verify on windows demanded stow, mise, sf, herdr and the Linux cursor.
+    set -l out (env USERPROFILE=/c/Users/u LOCALAPPDATA=/c/Users/u/AppData/Local APPDATA=/c/Users/u/AppData/Roaming \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only verify 2>&1)
+    for c in nvim rg lazygit zig fzf herdr mise node npm sf
+        string match -q "*$c*" -- $out; or begin; echo "    verify does not check $c"; return 1; end
+    end
+    for c in stow Bibata
+        string match -q "*$c*" -- $out; and begin; echo "    verify still checks $c"; return 1; end
+    end
+    assert_contains 'config links' $out
+end
+
+function test_windows_tools_are_on_path_right_after_winget
+    # verify runs in the same fish as winget: it must see the PATH winget just wrote.
+    set -l src (cat $REPO_ROOT/scripts/bootstrap/phases/windows.fish $REPO_ROOT/scripts/bootstrap/phases/verify.fish | string collect)
+    assert_contains "GetEnvironmentVariable('Path', 'User')" $src; or return 1
+    assert_contains '_windows_refresh_path' (cat $REPO_ROOT/scripts/bootstrap/phases/verify.fish | string collect)
+end
+
 function test_windows_preflight_needs_msys2_not_arch
     set -l out (fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only verify 2>&1)
     assert_contains 'Windows (MSYS2)' $out; or return 1
@@ -370,18 +390,6 @@ function test_winget_phase_installs_each_listed_id
     for id in Git.Git Neovim.Neovim sxyazi.yazi MSYS2.MSYS2
         assert_contains "winget.exe install --id $id --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" $out; or return 1
     end
-end
-
-function test_links_phase_links_configs_where_windows_apps_read_them
-    set -l home (mktemp -d)
-    set -l out (env USERPROFILE=$home LOCALAPPDATA=$home/AppData/Local APPDATA=$home/AppData/Roaming \
-        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only links 2>&1)
-    rm -rf $home
-    assert_contains "ln -sfn $REPO_ROOT/config/editor/nvim/.config/nvim $home/AppData/Local/nvim" $out; or return 1
-    assert_contains "ln -sfn $REPO_ROOT/config/terminal/yazi/.config/yazi $home/AppData/Roaming/yazi/config" $out; or return 1
-    assert_contains "ln -sfn $REPO_ROOT/config/shell/fish/.config/fish $home/.config/fish" $out; or return 1
-    # Unprivileged symlinks need Developer Mode (Windows asks for admin once).
-    assert_contains 'AllowDevelopmentWithoutDevLicense' $out
 end
 
 function test_windows_links_back_up_then_link_and_skip_when_linked
@@ -413,7 +421,11 @@ function test_links_phase_links_configs_where_windows_apps_read_them
     assert_contains 'developer-mode.ps1' $out; or return 1
     assert_contains "ln -sfn $REPO_ROOT/config/editor/nvim/.config/nvim /c/Users/u/AppData/Local/nvim" $out; or return 1
     assert_contains "ln -sfn $REPO_ROOT/config/shell/fish/.config/fish /c/Users/u/.config/fish" $out; or return 1
-    assert_contains "ln -sfn $REPO_ROOT/config/terminal/yazi/.config/yazi /c/Users/u/AppData/Roaming/yazi/config" $out
+    assert_contains "ln -sfn $REPO_ROOT/config/shell/ssh/.ssh/config /c/Users/u/.ssh/config" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/shell/mise/.config/mise /c/Users/u/.config/mise" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/terminal/yazi/.config/yazi /c/Users/u/AppData/Roaming/yazi/config" $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/config/terminal/windows-terminal/dotfiles.json /c/Users/u/AppData/Local/Microsoft/Windows Terminal/Fragments/dotfiles/dotfiles.json" $out; or return 1
+    assert_contains "wt-settings.py /c/Users/u/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json" $out
 end
 
 function test_git_phase_restores_github_ssh_key_from_the_drive
@@ -647,4 +659,131 @@ function test_services_registers_vms_from_their_own_folders
         echo '    a save-state copy was offered as a VM'
         return 1
     end
+end
+
+function test_drive_mount_is_empty_where_mountpoint_does_not_exist
+    # MSYS2 has no mountpoint(1): the FILES drive check must report no drive, silently.
+    set -l empty (mktemp -d)
+    ln -s (command -v cat) $empty/cat
+    set -l out (fish --no-config -c "set -g REPO_ROOT $REPO_ROOT; source $REPO_ROOT/scripts/lib.fish; source $REPO_ROOT/scripts/bootstrap/phases/storage.fish; set -gx PATH $empty; drive_mount; echo rc=\$status" 2>&1)
+    rm -rf $empty
+    test "$out" = rc=0; or begin; echo "    got: $out"; return 1; end
+end
+
+function test_git_phase_on_windows_uses_the_windows_ssh_agent
+    set -l backup (mktemp -d -t dotfiles-ssh.XXXXXXXX)
+    echo fixture >$backup/id_ed25519_github
+    echo fixture-pub >$backup/id_ed25519_github.pub
+    set -l out (env DOTFILES_SSH_BACKUP=$backup USERPROFILE=/c/Users/u LOCALAPPDATA=/c/Users/u/AppData/Local APPDATA=/c/Users/u/AppData/Roaming \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only git 2>&1)
+    rm -rf $backup
+    assert_contains "install -D -m 600 $backup/id_ed25519_github $HOME/.ssh/id_ed25519_github" $out; or return 1
+    # Windows OpenSSH refuses a key other accounts can read; MSYS2's chmod doesn't touch NTFS ACLs.
+    assert_contains 'icacls.exe' $out; or return 1
+    assert_contains 'windows/ssh-agent.ps1' $out; or return 1
+    # Git for Windows must use Windows' OpenSSH (and so its agent), not its bundled ssh.
+    assert_contains 'git config --global core.sshCommand C:/Windows/System32/OpenSSH/ssh.exe' $out; or return 1
+    assert_contains 'ssh -T git@github.com' $out; or return 1
+    for linux in systemctl dotfiles-ssh-keys
+        string match -q -- "*$linux*" $out; and begin; echo "    $linux ran on windows"; return 1; end
+    end
+    return 0
+end
+
+function test_mise_tools_reach_path_through_mise_itself
+    for f in phase_mise phase_npm
+        set -l body (fish --no-config -c "source $REPO_ROOT/scripts/bootstrap/phases/runtimes.fish; functions $f")
+        string match -q -- '*mise activate fish --shims*' $body; or begin; echo "    $f: no mise activate --shims"; return 1; end
+        string match -q -- '*.local/share/mise/shims*' $body; and begin; echo "    $f: Linux shim path"; return 1; end
+    end
+    return 0
+end
+
+function test_sf_allowlist_lives_in_localappdata_on_windows
+    set -l out (env LOCALAPPDATA=/c/Users/u/AppData/Local fish --no-config -c "set -g REPO_ROOT $REPO_ROOT; set -g PROFILE windows; source $REPO_ROOT/scripts/lib.fish; source $REPO_ROOT/scripts/bootstrap/phases/windows.fish; source $REPO_ROOT/scripts/bootstrap/phases/salesforce.fish; _sf_config_dir" 2>&1)
+    assert_eq /c/Users/u/AppData/Local/sf "$out"
+end
+
+function test_every_windows_step_starts_with_the_current_windows_path
+    # The wizard runs each step as its own process, started before winget wrote PATH: `--only mise`
+    # must see mise. A stub powershell.exe records that the PATH refresh asked for it.
+    set -l stub (mktemp -d)
+    printf '#!/bin/sh\necho asked >>%s/log\necho "C:\\stub"\n' $stub >$stub/powershell.exe
+    printf '#!/bin/sh\necho %s/winpath\n' $stub >$stub/cygpath
+    chmod +x $stub/powershell.exe $stub/cygpath
+    env PATH=(string join : $stub $PATH) fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only mise >/dev/null 2>&1
+    set -l log (cat $stub/log 2>/dev/null)
+    rm -rf $stub
+    assert_contains asked "$log"
+end
+
+function test_winget_installs_tauri_prerequisites_with_their_options
+    set -l out (fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only winget 2>&1)
+    set -l base "--exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
+    assert_contains "winget.exe install --id Microsoft.VisualStudio.2022.BuildTools $base --override --quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended" $out; or return 1
+    for id in Rustlang.Rustup Microsoft.EdgeWebView2Runtime Google.AndroidStudio
+        assert_contains "winget.exe install --id $id $base" $out; or return 1
+    end
+    return 0
+end
+
+function test_winget_reboot_required_is_not_a_failure
+    # Build Tools exits non-zero when it wants a reboot (3010 from the installer; MSYS2 sees only the low
+    # 8 bits of a Windows exit code). Installed is what `winget list` says afterwards, not the code.
+    set -l stub (mktemp -d)
+    printf '#!/bin/sh\ncase "$1 $*" in\n  list*BuildTools*) test -f %s/vs; exit;;\n  list*) exit 1;;\n  *BuildTools*) touch %s/vs; exit 194;;\n  *Rustup*) exit 1;;\nesac\nexit 0\n' $stub $stub >$stub/winget.exe
+    chmod +x $stub/winget.exe
+    set -l out (env PATH=(string join : $stub $PATH) fish -c "
+        set -g REPO_ROOT $REPO_ROOT; set -g DOTFILES_DRY_RUN 0; set -g PROFILE windows
+        source $REPO_ROOT/scripts/lib.fish; source $REPO_ROOT/scripts/bootstrap/selection.fish
+        source $REPO_ROOT/scripts/bootstrap/phases/windows.fish
+        function _windows_refresh_path; end
+        function selected_read_list; printf '%s\\n' Microsoft.VisualStudio.2022.BuildTools Rustlang.Rustup Git.Git; end
+        phase_winget; echo rc=\$status" 2>&1)
+    rm -rf $stub
+    assert_contains 'winget could not install Rustlang.Rustup' $out; or return 1
+    string match -q -- '*could not install Microsoft.VisualStudio*' $out; and begin; echo '    3010 counted as a failure'; return 1; end
+    assert_contains 'rc=1' $out
+end
+
+function test_windows_wizard_runs_mise_and_rust_when_their_winget_rows_are_picked
+    set -l out (fish --no-config -c "
+        set -g REPO_ROOT $REPO_ROOT; set -g PROFILE windows
+        source $REPO_ROOT/scripts/bootstrap/selection.fish
+        set -g SELECTION_ACTIVE 1
+        set -g SELECTED_IDS package:winget:jdx.mise package:winget:Rustlang.Rustup
+        for p in mise rust; selected_phase \$p; and echo run-\$p; end
+        set -g SELECTED_IDS
+        for p in mise rust; selected_phase \$p; and echo leaked-\$p; end" 2>&1)
+    assert_eq "run-mise run-rust" "$out"
+end
+
+function test_android_sdk_is_found_on_linux_and_windows
+    set -l conf $REPO_ROOT/config/shell/fish/.config/fish/conf.d/android.fish
+    set -l home (mktemp -d)
+    mkdir -p $home/Android/Sdk $home/win/Android/Sdk/platform-tools
+    set -l linux (env -u LOCALAPPDATA HOME=$home fish --no-config -c "source $conf; echo \$ANDROID_HOME")
+    # Windows: a stub cygpath maps C:\L to $home/win (-u) or C:/L (-m, what Gradle and the Tauri CLI read).
+    set -l stub (mktemp -d)
+    printf '#!/bin/sh\ncase "$1" in -u) echo %s/win;; -m) echo "C:/L/Android/Sdk";; esac\n' $home >$stub/cygpath
+    chmod +x $stub/cygpath
+    set -l win (env HOME=$home/none LOCALAPPDATA='C:\L' PATH=(string join : $stub $PATH) fish --no-config -c "source $conf; echo \$ANDROID_HOME; contains $home/win/Android/Sdk/platform-tools \$fish_user_paths; and echo on-path")
+    rm -rf $home $stub
+    assert_eq $home/Android/Sdk "$linux"; or return 1
+    assert_eq "C:/L/Android/Sdk on-path" "$win"
+end
+
+function test_hermes_on_windows_uses_the_native_installer_and_localappdata
+    # This host has hermes installed: hide it, so the install branch runs.
+    set -l path
+    for d in $PATH
+        test -x $d/hermes; or set -a path $d
+    end
+    set -l out (env PATH=(string join : $path) LOCALAPPDATA=/c/Users/u/AppData/Local DOTFILES_ANSWER_hermes_source=fresh \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only hermes 2>&1)
+    assert_contains 'install.ps1' $out; or return 1
+    assert_contains '-NonInteractive' $out; or return 1
+    assert_contains 'would run: hermes setup' $out; or return 1
+    string match -q -- '*install.sh*' $out; and begin; echo '    ran the POSIX installer'; return 1; end
+    return 0
 end

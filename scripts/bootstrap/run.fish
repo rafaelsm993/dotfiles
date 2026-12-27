@@ -1,5 +1,7 @@
 function bootstrap_run
     preflight; or return 1
+    # Each wizard step is its own process, maybe started before winget wrote PATH (--only mise).
+    test $PROFILE = windows; and _windows_refresh_path
 
     set -g FAILED_PHASES
     for p in $PHASES
@@ -37,8 +39,15 @@ function bootstrap_run
     if test $PROFILE = wsl
         echo "  - Run 'wsl --shutdown' from Windows if /etc/wsl.conf changed"
     end
-    echo "  - Restart your terminal (or log out/in) to pick up fish, mise and new groups"
-    echo "  - Authenticate Salesforce orgs:  sf org login web --alias DEV"
+    if test $PROFILE = windows
+        echo "  - Open a new WezTerm or terminal window to pick up the tools just installed"
+        echo "  - Authenticate Salesforce orgs:  sf org login web --alias DEV"
+        echo "  - Reboot Windows once before the first cargo/tauri build (the C++ build tools ask for it)"
+        echo "  - Tauri Android: open Android Studio once; its wizard installs the SDK; add the NDK in SDK Manager > SDK Tools"
+    else
+        echo "  - Restart your terminal (or log out/in) to pick up fish, mise and new groups"
+        echo "  - Authenticate Salesforce orgs:  sf org login web --alias DEV"
+    end
     echo "  - Set your git identity if unset: git config --global user.email you@example.com"
     if test $PROFILE = desktop
         echo "  - Projects: ./bootstrap.fish --with projects --with repos (public repos, then sign in to GitHub to pick yours)"

@@ -15,6 +15,10 @@ from dataclasses import dataclass
 import hashlib
 import subprocess
 from typing import Callable
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from registry import PROFILES  # noqa: E402  one list of profiles for the whole bootstrap
 
 
 class StateError(ValueError):
@@ -32,7 +36,7 @@ def validate_state(data):
     page = data.get('wizard_page', 0)
     if type(page) is not int or not 0 <= page < 16:
         raise StateError('invalid journal wizard page')
-    if not text(data['repo']) or not Path(data['repo']).is_absolute() or data['profile'] not in ('desktop', 'wsl'):
+    if not text(data['repo']) or not Path(data['repo']).is_absolute() or data['profile'] not in PROFILES:
         raise StateError('invalid journal repository or profile')
     if (not isinstance(data['selection'], list) or not all(text(x) for x in data['selection']) or
             data['screen_theme'] not in ('rei', 'anime-sea', 'moon-wreck', 'berserk') or

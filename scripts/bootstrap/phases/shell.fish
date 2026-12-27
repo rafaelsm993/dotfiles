@@ -154,6 +154,9 @@ function github_ssh
             log_warn "no GitHub SSH key: re-run --only git to import or create one, or put $name and $name.pub in <FILES>/Backups/ssh (docs/FRESH-INSTALL-DESKTOP.md, 'GitHub key')"
         end
     end
+    if test -f $key; or test $DOTFILES_DRY_RUN -eq 1
+        _windows_key_acl $key
+    end
 
     set -l known $HOME/.ssh/known_hosts
     if test -f $known; and ssh-keygen -F github.com -f $known >/dev/null 2>&1
@@ -168,8 +171,15 @@ function github_ssh
 
     # Fetch public repos over https; push everything to GitHub over SSH.
     run git config --global url.git@github.com:.pushInsteadOf https://github.com/
-    # An agent to unlock a passphrase key into (WSL runs systemd too); the login keyring is desktop-only.
-    run systemctl --user enable --now ssh-agent.socket
+    if test "$PROFILE" = windows
+        # Windows' own agent: a service whose unlocked keys survive reboots (passphrase once).
+        run powershell.exe -NoProfile -ExecutionPolicy Bypass -File (_winpath_w $REPO_ROOT/windows/ssh-agent.ps1); or return 1
+        # Git for Windows ships its own ssh, which can't see that agent.
+        run git config --global core.sshCommand C:/Windows/System32/OpenSSH/ssh.exe
+    else
+        # An agent to unlock a passphrase key into (WSL runs systemd too); the login keyring is desktop-only.
+        run systemctl --user enable --now ssh-agent.socket
+    end
     github_ssh_agent
     test $PROFILE = desktop; and github_ssh_keyring $key
     github_ssh_check $key
@@ -202,6 +212,10 @@ function github_ssh_create --argument-names key backup
             xdg-open https://github.com/settings/ssh/new >/dev/null 2>&1 &
             disown
         end
+        if have clip.exe
+            clip.exe <$key.pub; and log_ok "copied to the clipboard"
+            powershell.exe -NoProfile -Command Start-Process https://github.com/settings/ssh/new
+        end
         ask_text github_added "   Press Enter after you saved it on GitHub "
     end
     github_ssh_backup $key $backup
@@ -218,6 +232,7 @@ end
 # This run (before the next login) must reach the user agent. A terminal started
 # earlier, or a multiplexer (herdr), can hand down a socket that no longer exists.
 function github_ssh_agent
+    test "$PROFILE" = windows; and begin; set -e SSH_AUTH_SOCK; return 0; end   # named pipe, no socket
     test $DOTFILES_DRY_RUN -eq 1; and return 0
     test -S "$SSH_AUTH_SOCK"; and return 0
     if test -S $XDG_RUNTIME_DIR/ssh-agent.socket

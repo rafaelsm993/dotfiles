@@ -17,13 +17,29 @@ hl.monitor({
     scale    = "1",
 })
 
+-- TV: its own 4K screen to the right of DP-3 (extended, not mirrored, so
+-- games on it can use 3840x2160).
 hl.monitor({
     output   = "HDMI-A-1",
-    mode     = "3840x2160@60",
-    position = "auto",
+    -- CEA 4K@60 (594 MHz, full RGB): needs the TV's enhanced HDMI mode and
+    -- the boot EDID override (/usr/lib/firmware/edid/beyond-tv.bin, dumped
+    -- in that mode). Written as a modeline because "3840x2160@60" was
+    -- silently not applied; fallback that also works: 2560x1440@60
+    -- "modeline 241.50 2560 2608 2640 2720 1440 1443 1448 1481 +hsync -vsync".
+    mode     = "modeline 594.00 3840 4016 4104 4400 2160 2168 2178 2250 +hsync +vsync",
+    position = "3440x0",
     scale    = "1",
-    mirror   = "DP-3",
 })
+
+-- Workspaces 1-5 live on the main monitor, 6-10 on the TV (when it is
+-- connected; Hyprland falls back to DP-3 otherwise). 1 and 6 open by default.
+for i = 1, 10 do
+    hl.workspace_rule({
+        workspace = tostring(i),
+        monitor   = i <= 5 and "DP-3" or "HDMI-A-1",
+        default   = i == 1 or i == 6,
+    })
+end
 
 
 ---------------------

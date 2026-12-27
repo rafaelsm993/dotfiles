@@ -1,6 +1,7 @@
 # Mount point from scripts/apps-drive.conf when that drive is mounted,
 # nothing otherwise.
 function drive_mount
+    type -q mountpoint; or return 0   # MSYS2 (windows profile): no mountpoint(1) and no FILES drive
     set -l f (string split '|' -- (read_list $REPO_ROOT/scripts/apps-drive.conf)[1])
     if set -q f[2]; and mountpoint -q $f[2]
         echo $f[2]

@@ -23,12 +23,13 @@ def items():
     def item(identifier, kind, **kwargs):
         return dict(id=identifier, label=identifier, kind=kind, default=True,
                     required=False, requires=[], **kwargs)
-    result = [item('package:fish', 'package'), item('app:browser', 'app'),
+    # package:git: an optional tool, so Platform has a choice and is not skipped.
+    result = [item('package:fish', 'package'), item('package:git', 'package'), item('app:browser', 'app'),
               item('config:shell/fish', 'config'), item('feature:projects', 'feature'),
               item('project:first', 'project'), item('feature:cleanup', 'feature'),
               item('remove:old', 'remove'), item('feature:hermes', 'feature')]
     result[0]['required'] = True
-    result[4]['requires'] = ['feature:projects']
+    next(x for x in result if x['id'] == 'project:first')['requires'] = ['feature:projects']
     result[-1]['default'] = False
     return result
 

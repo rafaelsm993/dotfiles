@@ -68,6 +68,27 @@ class WindowsCatalog(unittest.TestCase):
         self.assertEqual(items['package:winget:MSYS2.MSYS2']['phase'], 'winget')
         self.assertFalse([i for i in items if i.startswith('package:pacman:')])
 
+    def test_windows_tools_need_nothing_the_windows_catalog_lacks(self):
+        items = setup.catalog(ROOT, 'windows')
+        ids = {i['id'] for i in items}
+        self.assertTrue([i for i in items if i['id'].startswith('tool:npm:')], 'npm globals offered on windows')
+        missing = {(i['id'], r) for i in items for r in i['requires'] if r not in ids}
+        self.assertEqual(missing, set())
+
+    def test_windows_offers_hermes_off_by_default(self):
+        item = next(x for x in setup.catalog(ROOT, 'windows') if x['id'] == 'feature:hermes')
+        self.assertFalse(item['default'])
+
+    def test_tauri_prerequisites_are_always_installed(self):
+        items = {i['id']: i for i in setup.catalog(ROOT, 'windows')}
+        for name in ('Rustlang.Rustup', 'Microsoft.VisualStudio.2022.BuildTools', 'Microsoft.EdgeWebView2Runtime', 'Google.AndroidStudio'):
+            self.assertTrue(items['package:winget:' + name]['required'], name)
+
+    def test_windows_offers_public_projects_and_your_repos(self):
+        ids = {item['id'] for item in setup.catalog(ROOT, 'windows')}
+        for identifier in ('feature:projects', 'project:sf-neovim-dx', 'project:tauri-app', 'feature:repos'):
+            self.assertIn(identifier, ids)
+
 
 class VmGuestCatalog(unittest.TestCase):
     def test_desktop_offers_vm_guest_off_by_default(self):
@@ -163,6 +184,8 @@ class VimMotions(unittest.TestCase):
         rows = [dict(id=f'package:p{i}', label=f'p{i}', kind='package', default=True, required=False, requires=[])
                 for i in range(30)]
         rows += [dict(id='config:shell/fish', label='fish', kind='config', default=True, required=False, requires=[])]
+        rows += [dict(id='app:a', label='a', kind='app', default=True, required=False, requires=[]),
+                 dict(id='feature:projects', label='projects', kind='feature', default=True, required=False, requires=[])]
         model = setup_ui.WizardModel(rows, resolve, repo='/r', profile='desktop')
         model.page = 1
         return model
@@ -583,6 +606,41 @@ class GetScript(unittest.TestCase):
         self.assertIn(f'git clone https://github.com/rafaelsm993/dotfiles.git {clone}', log)
         self.assertIn(f'BOOTSTRAP {clone}/bootstrap.sh --resume', log)
         self.assertNotIn('mount LABEL', log)
+
+
+class EmptyPages(unittest.TestCase):
+    """Only pages with something to choose: Welcome and Review always, the rest when they have a toggle."""
+
+    def walk(self, model):
+        seen = [model.page]
+        while model.page < len(setup_ui.PAGES) - 1:
+            model.key('l')
+            seen.append(model.page)
+        return [setup_ui.PAGES[page] for page in seen]
+
+    def test_windows_walks_welcome_tools_projects_extras_review_and_back(self):
+        # Platform and tools: the optional npm globals and sf plugins (winget tools are required, not choices).
+        # Remove apps and extras: nothing to remove on windows, but the opt-in Hermes.
+        model = setup_ui.WizardModel(setup.catalog(ROOT, 'windows'), resolve, repo='/r', profile='windows')
+        self.assertEqual(self.walk(model), ['Welcome', 'Platform and tools', 'Projects', 'Remove apps and extras', 'Review'])
+        model.key('h')
+        self.assertEqual(setup_ui.PAGES[model.page], 'Remove apps and extras')
+        model.key('h')
+        self.assertEqual(setup_ui.PAGES[model.page], 'Projects')
+        model.key('h')
+        self.assertEqual(setup_ui.PAGES[model.page], 'Platform and tools')
+        model.key('h')
+        self.assertEqual(model.page, 0)
+
+    def test_no_wallpaper_themes_off_the_desktop(self):
+        for profile in ('windows', 'wsl'):
+            model = setup_ui.WizardModel(setup.catalog(ROOT, profile), resolve, repo='/r', profile=profile)
+            model.page = setup_ui.PAGES.index('Appearance')
+            self.assertEqual(model.rows(), [], profile)
+
+    def test_desktop_still_shows_every_page(self):
+        model = setup_ui.WizardModel(setup.catalog(ROOT, 'desktop'), resolve, repo='/r', profile='desktop')
+        self.assertEqual(self.walk(model), list(setup_ui.PAGES))
 
 
 if __name__ == '__main__':

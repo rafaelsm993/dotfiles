@@ -202,7 +202,7 @@ class Wiring(unittest.TestCase):
         self.assertTrue(all(not any(row.split('|')[2:]) for row in rows), 'no per-repo recipes')
 
     def test_catalog_offers_your_repos_by_default(self):
-        for profile in ('desktop', 'wsl'):
+        for profile in ('desktop', 'wsl', 'windows'):
             item = next(x for x in setup.catalog(ROOT, profile) if x['id'] == 'feature:repos')
             self.assertTrue(item['default'])
             self.assertEqual(item['phase'], 'repos')

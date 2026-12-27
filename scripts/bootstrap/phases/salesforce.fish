@@ -1,3 +1,12 @@
+# Where sf (oclif) keeps its config: %LOCALAPPDATA%\sf on Windows, ~/.config/sf elsewhere.
+function _sf_config_dir
+    if test "$PROFILE" = windows
+        echo (_winpath_u $LOCALAPPDATA)/sf
+    else
+        echo $HOME/.config/sf
+    end
+end
+
 # One `sf plugins install`. Plugins with native modules (the modeler) build
 # them with node-gyp, which downloads node headers into ~/.cache/node-gyp. A cut
 # download leaves a version dir without common.gypi that node-gyp never
@@ -19,7 +28,7 @@ function phase_sfplugins
     end
 
     set -l wanted (selected_read_list $REPO_ROOT/scripts/sf-plugins.txt)
-    set -l allow $HOME/.config/sf/unsignedPluginAllowList.json
+    set -l allow (_sf_config_dir)/unsignedPluginAllowList.json
     set -l current '[]'
     test -f $allow; and set current (cat $allow | string collect)
     set -l merged (echo $current | jq -c --args '. + $ARGS.positional | unique' $wanted)

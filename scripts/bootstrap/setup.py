@@ -144,8 +144,10 @@ def catalog(repo, profile):
         add('feature:cleanup', 'prune')
         for row in read_rows(repo / 'scripts/remove-desktop.txt'):
             add('remove:' + row, 'prune', 'scripts/remove-desktop.txt', row, requires=('feature:cleanup',))
-        for feature in ('hermes', 'loginactivate', 'vmguest'):
+        for feature in ('loginactivate', 'vmguest'):
             add('feature:' + feature, feature, default=False)
+    if 'hermes' in backend['phases']:
+        add('feature:hermes', 'hermes', default=False)
     # Only proven independent application packages are optional here. Shared
     # desktop/service dependencies stay required until their phase is split.
     optional_native = {'vivaldi', 'vivaldi-ffmpeg-codecs', 'vlc', 'vlc-plugins-all'}
@@ -165,6 +167,10 @@ def catalog(repo, profile):
         if item['id'].startswith(('tool:npm:', 'tool:sf:')):
             dependencies += ('config:shell/mise',)
         item['requires'].extend(dependencies)
+    ids_here = {item['id'] for item in result}
+    for item in result:
+        # Only what this profile has: on windows mise is a winget row, there is no config:shell/mise.
+        item['requires'] = [r for r in item['requires'] if r in ids_here]
     ids = [item['id'] for item in result]
     if len(ids) != len(set(ids)):
         raise ValueError('duplicate catalog IDs; check source manifests')

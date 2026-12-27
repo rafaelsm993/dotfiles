@@ -13,3 +13,16 @@ junegunn.fzf
 jqlang.jq
 Fastfetch-cli.Fastfetch
 MSYS2.MSYS2
+# herdr, the terminal multiplexer for coding agents (native Windows build; config in %APPDATA%\herdr)
+Herdr.Herdr
+# Icons in nvim, yazi and the prompt inside Windows Terminal / WezTerm
+DEVCOM.JetBrainsMonoNerdFont
+# mise: node, java, sf CLI, Claude Code, Copilot (config/shell/mise)
+jdx.mise
+# Tauri (desktop): Rust, the MSVC C++ build tools (options in windows.fish _winget_override), WebView2
+# (already in Windows 11; kept for older images)
+Rustlang.Rustup
+Microsoft.VisualStudio.2022.BuildTools
+Microsoft.EdgeWebView2Runtime
+# Tauri (Android): Android Studio; its first run installs the SDK and NDK
+Google.AndroidStudio

@@ -21,8 +21,8 @@ REMOVAL_REASONS = {
     'flameshot': 'screenshots; Swash replaces it',
 }
 EXTRAS = {
-    'feature:hermes': 'Hermes Agent: install it and restore the newest backup from FILES/Backups/hermes '
-                      '(nothing is removed)',
+    'feature:hermes': 'Hermes Agent: install it, then restore a backup (FILES drive or a zip you point to) '
+                      'or set it up fresh (nothing is removed)',
     'feature:loginactivate': 'Themed login screen (SDDM) from the next boot; never restarts your session',
 }
 FOOTER = ('j/k move | g/G top/bottom | Ctrl-d/u half page | Space toggle | o open/close group | '
@@ -273,6 +273,9 @@ class WizardModel:
                                 'during setup, then pick which to clone'))
             return rows
         if self.page == 5:
+            # Login-screen/wallpaper presets exist only on the desktop profile.
+            if self.profile != 'desktop':
+                return []
             return [row('theme:' + name, name) for name in ('rei', 'anime-sea', 'moon-wreck', 'berserk')]
         if self.page == 6:
             rows = [row('info:remove', 'REMOVE APPS this setup replaces (only ones installed now)')]
@@ -319,6 +322,25 @@ class WizardModel:
                     choices=dict(self.choices), selected=sorted(self.selected()), page=self.page,
                     screen_theme=self.screen_theme, cleanup_confirmed=self.cleanup_confirmed)
 
+    def _has_choices(self, page):
+        """Welcome and Review always show; any other page only when it has something to toggle."""
+        if page in (0, len(PAGES) - 1):
+            return True
+        current = self.page
+        self.page = page
+        try:
+            rows = self.rows()
+        finally:
+            self.page = current
+        return any(not r['id'].startswith(('info:', 'action:', 'review:')) for r in rows)
+
+    def _turn(self, step):
+        """Move one page forward (+1) or back (-1), skipping pages with nothing to choose."""
+        page = self.page + step
+        while 0 < page < len(PAGES) - 1 and not self._has_choices(page):
+            page += step
+        self.page, self.cursor = page, 0
+
     def key(self, key):
         rows = self.rows()
         current = rows[self.cursor]['id'] if rows else ''
@@ -347,8 +369,7 @@ class WizardModel:
         if key == 'ESC':
             if self.page == 0:
                 return self.decision('save')
-            self.page -= 1
-            self.cursor = 0
+            self._turn(-1)
         elif key in ('DOWN', 'UP'):
             self.cursor = max(0, min(len(rows) - 1, self.cursor + (1 if key == 'DOWN' else -1)))
         elif key in ('RIGHT', 'LEFT') and rows and rows[self.cursor]['id'].startswith('group:'):
@@ -371,13 +392,12 @@ class WizardModel:
             if self.page == 0 and rows and rows[self.cursor]['id'].startswith('machine:'):
                 self.toggle(rows[self.cursor]['id'])  # pick it, then continue like New setup
             if self.page < len(PAGES) - 1:
-                self.page += 1
-                self.cursor = 0
+                self._turn(1)
             elif rows:
                 action = rows[self.cursor]['id']
                 if action == 'action:back':
-                    self.page = 1
-                    self.cursor = 0
+                    self.page = 0
+                    self._turn(1)   # first page with a choice
                 elif action in ('action:start', 'action:save'):
                     return self.decision(action.split(':')[1])
         return None

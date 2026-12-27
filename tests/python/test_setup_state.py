@@ -17,6 +17,16 @@ sys.modules[spec.name] = state
 spec.loader.exec_module(state)
 
 
+class ProfileTests(unittest.TestCase):
+    def test_every_registry_profile_can_be_saved(self):
+        # Fresh Windows VM, 2026-12-25: Start crashed with "invalid journal repository or profile"
+        # because the journal kept its own (desktop, wsl) list.
+        for profile in ('desktop', 'wsl', 'windows'):
+            state.validate_state(state.new_state('/r', profile, []))
+        with self.assertRaises(state.StateError):
+            state.validate_state(state.new_state('/r', 'mac', []))
+
+
 class JournalTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

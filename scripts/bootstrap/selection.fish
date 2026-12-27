@@ -39,6 +39,8 @@ function selected_phase --argument-names phase
         case login
             selected_item config:desktop/screen-themes
         case mise
+            # Windows has no stow configs: mise is the winget row there.
+            test "$PROFILE" = windows; and selected_item package:winget:jdx.mise; and return 0
             selected_item config:shell/mise
         case npm
             test (count (selected_rows npm-globals)) -gt 0
@@ -49,6 +51,7 @@ function selected_phase --argument-names phase
         case herdr
             selected_item config:terminal/herdr
         case rust
+            test "$PROFILE" = windows; and selected_item package:winget:Rustlang.Rustup; and return 0
             selected_item package:pacman:rustup
         case prune
             selected_item feature:cleanup; or return 1

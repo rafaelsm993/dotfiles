@@ -18,7 +18,9 @@ class TaskTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
             data = dict(profile='desktop', selection=['package:pacman:fish'], screen_theme='rei', tasks={}, cleanup_confirmed=False)
-            items = [dict(id='package:pacman:fish', phase='packages', source='scripts/packages.txt', source_row='fish')]
+            # config:shell/mise is in the catalog but not selected: its step (mise) is skipped.
+            items = [dict(id='package:pacman:fish', phase='packages', source='scripts/packages.txt', source_row='fish'),
+                     dict(id='config:shell/mise', phase='stow', source='scripts/bootstrap/profiles.fish', source_row='shell/mise')]
             calls = []
             def probe(argv):
                 calls.append(argv)
@@ -88,6 +90,12 @@ class TaskTests(unittest.TestCase):
         with patch.object(tasks,'catalog',return_value=items), patch.object(tasks,'backend_inputs',return_value={'phases':['stow']}):
             rebuilt = tasks.build_tasks(repo,data,repo/'selection.json',probe_backend=lambda argv: 1,home=home)
         self.assertIn(str(source.relative_to(repo)),rebuilt[0].inputs)
+
+    def test_owner_missing_from_this_profile_does_not_skip_the_step(self):
+        # mise is owned by config:shell/mise, rust by package:pacman:rustup: neither is in the windows catalog.
+        tasks, repo, home, data, built, calls, codes = self.fixture(['mise', 'rust', 'verify'], [
+            ('package:winget:jdx.mise', 'winget', 'scripts/winget-dev.txt', 'jdx.mise')])
+        self.assertEqual(sorted(built), ['mise', 'rust', 'verify'])
 
     def test_public_projects_and_your_repos_need_no_runner_auth_gate(self):
         tasks, repo, home, data, built, calls, codes = self.fixture(['projects','repos'], [

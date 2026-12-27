@@ -3,9 +3,18 @@ function phase_verify
     set -l failures 0
 
     set -l cmds fish git gh nvim stow mise node npm sf oh-my-posh fastfetch rg fd yazi lazygit herdr jq
+    if test $PROFILE = windows
+        # Only what the windows profile installs: fish/jq from MSYS2, then each selected winget tool.
+        _windows_refresh_path
+        set cmds fish
+        for id in (selected_read_list $REPO_ROOT/scripts/winget-dev.txt)
+            set -a cmds (_winget_command $id)
+        end
+        contains mise $cmds; and set -a cmds node npm sf   # mise's tools (config/shell/mise)
+    end
     test $PROFILE = desktop
     and set -a cmds wezterm python3 Hyprland noctalia cargo rustc flatpak docker virt-manager swash grim slurp wl-copy vivaldi-stable mangohud
-    if set -q SELECTION_ACTIVE
+    if set -q SELECTION_ACTIVE; and test $PROFILE != windows
         set cmds
         # Command names differ from package names. Config owners cover the
         # non-pacman installers; mise is deliberately still one all-tools bundle.
@@ -55,6 +64,15 @@ function phase_verify
         end
     end
 
+    if test $PROFILE = windows
+        if windows_links_ok
+            log_ok "config links point into $REPO_ROOT"
+        else
+            log_error "config links missing or replaced - run: ./bootstrap.sh --only links"
+            set failures (math $failures + 1)
+        end
+    end
+
     if contains -- herdr $cmds; and have herdr
         if herdr config check >/dev/null 2>&1
             log_ok "herdr config check passed"
@@ -81,7 +99,7 @@ function phase_verify
         else
             log_warn "/mnt/c lacks 'metadata' - check /etc/wsl.conf, then run 'wsl --shutdown'"
         end
-    else if selected_item config:desktop/gtk
+    else if test $PROFILE = desktop; and selected_item config:desktop/gtk
         # Package: /usr/share/icons. Manual installs: ~/.local/share/icons or ~/.icons.
         set -l cursor (path filter -d {/usr/share/icons,$HOME/.local/share/icons,$HOME/.icons}/Bibata-Modern-Ice)
         if set -q cursor[1]
