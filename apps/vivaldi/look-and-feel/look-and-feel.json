@@ -1,7 +1,7 @@
 {
  "vivaldi": {
   "address_bar": {
-   "show_search_suggestions_warning": 141,
+   "show_search_suggestions_warning": 146,
    "visible": false
   },
   "appearance": {
@@ -346,7 +346,7 @@
    "window_defaults": {
     "barVisible": true,
     "contentVisible": true,
-    "selectedPanel": "PanelDownloads",
+    "selectedPanel": "PanelTranslate",
     "width": 260
    }
   },
@@ -571,7 +571,8 @@
    ]
   },
   "translate": {
-   "enabled": true
+   "enabled": true,
+   "target_language": "pt-BR"
   },
   "webpages": {
    "spatial_navigation": {

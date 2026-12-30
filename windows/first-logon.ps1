@@ -3,6 +3,18 @@
 # Log: C:\Windows\Setup\Scripts\first-logon.log
 $dir = 'C:\Windows\Setup\Scripts'
 Start-Transcript -Path "$dir\first-logon.log" -Append
+# QuickEdit off for this window: one click would select text and freeze the script until Esc.
+try {
+    Add-Type -Namespace Dotfiles -Name Console -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int h);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+'@
+    $in = [Dotfiles.Console]::GetStdHandle(-10); [uint32]$mode = 0
+    if ([Dotfiles.Console]::GetConsoleMode($in, [ref]$mode)) {
+        [void][Dotfiles.Console]::SetConsoleMode($in, (($mode -band (-bnot 0x40)) -bor 0x80))
+    }
+} catch { Write-Warning "QuickEdit left on: $_" }
 function Set-Value($path, $name, $value, $type = 'DWord') {
     # Only create a missing key: New-Item -Force on an existing key recreates it empty.
     if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
@@ -49,12 +61,11 @@ if ((Get-CimInstance Win32_ComputerSystem).Manufacturer -match 'QEMU') {
     try {
         $spice = Join-Path $env:TEMP 'spice-guest-tools.exe'
         Invoke-WebRequest 'https://www.spice-space.org/download/windows/spice-guest-tools/spice-guest-tools-latest.exe' -OutFile $spice -UseBasicParsing
-        # Trust the drivers' publisher first, or Windows stops to ask "install this device software?".
-        $signer = (Get-AuthenticodeSignature $spice).SignerCertificate
-        if ($signer) {
-            $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
-            $store.Open('ReadWrite'); $store.Add($signer); $store.Close()
-        }
+        # Trust the drivers' publisher (Red Hat) first, or Windows stops to ask "install this device
+        # software?". The installer itself is unsigned, so the cert ships with the answer file.
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new("$dir\redhat-drivers.cer")
+        $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+        $store.Open('ReadWrite'); $store.Add($cert); $store.Close()
         Start-Process $spice -ArgumentList '/S' -Wait
     } catch { Write-Warning "SPICE guest tools not installed: $_" }
 }

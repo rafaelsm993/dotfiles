@@ -231,6 +231,9 @@ transition_on_startup = true
     [wallpaper.monitors.DP-3]
     path = "/home/user/Pictures/Wallpapers/Anime1.png"
 
+    [wallpaper.monitors.HDMI-A-1]
+    path = "/home/user/Pictures/Wallpapers/Anime1.png"
+
 [widget.media]
 art_size = 96
 hide_when_no_media = true

@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -209,6 +211,29 @@ class Lists(unittest.TestCase):
             out = subprocess.run(['git', '-C', str(ROOT), 'check-attr', 'eol', '--', path],
                                  capture_output=True, text=True, check=True).stdout
             self.assertTrue(out.strip().endswith('eol: lf'), out)
+
+    def test_the_vm_drivers_install_without_a_trust_prompt(self):
+        # spice-guest-tools.exe is unsigned, so trusting "its signer" trusted nothing and Windows asked
+        # "install this device software? (Red Hat)" (fresh VM, 2026-12-28). Ship the drivers' cert instead:
+        # the thumbprint the installed vioser/viostor/netkvm/balloon .cat files carry.
+        self.assertIn('redhat-drivers.cer', load().EMBEDDED)
+        pem = (WIN / 'redhat-drivers.cer').read_text()
+        der = base64.b64decode(''.join(pem.strip().splitlines()[1:-1]))
+        self.assertEqual(hashlib.sha1(der).hexdigest().upper(), '66ED6843B0F6DC9B636C6814E53A26983EF32B4E')
+        logon = (WIN / 'first-logon.ps1').read_text()
+        self.assertIn("redhat-drivers.cer", logon)
+        self.assertIn("'TrustedPublisher', 'LocalMachine'", logon)
+        self.assertNotIn('Get-AuthenticodeSignature $spice', logon)
+        self.assertLess(logon.index('redhat-drivers.cer'), logon.index("Start-Process $spice"))
+
+    def test_a_click_in_the_first_logon_window_does_not_pause_it(self):
+        # QuickEdit: one click in the console selects text and freezes the script until Esc
+        # (fresh VM, 2026-12-28: the winget step sat paused). Off before any long step.
+        logon = (WIN / 'first-logon.ps1').read_text()
+        self.assertIn('SetConsoleMode', logon)
+        self.assertIn('-bnot 0x40', logon)            # clear ENABLE_QUICK_EDIT_MODE
+        self.assertIn('-bor 0x80', logon)             # ENABLE_EXTENDED_FLAGS, or the change is ignored
+        self.assertLess(logon.index('SetConsoleMode'), logon.index('spice-guest-tools'))
 
     def test_first_logon_starts_the_native_bootstrap_not_wsl(self):
         # Native Windows replaces WSL: no Arch distro on a fresh install.
