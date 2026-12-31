@@ -398,6 +398,28 @@ class JournalTests(unittest.TestCase):
         with patch.object(state.subprocess, 'run', side_effect=subprocess.TimeoutExpired('fake', 1)):
             self.assertEqual(state.quiet_probe(('fake',)), 124)
 
+    def test_probe_finds_a_tool_winget_installed_after_the_wizard_started(self):
+        # Windows: MSYS2 copies PATH once, so the wizard's own PATH lacks WinGet\Links for tools the
+        # winget step just installed; `mise where` hit OSError -> verification-failed although all
+        # tools were there (fresh VM, 2026-12-30). On a miss, re-read the Windows PATH and retry once.
+        calls = []
+        def run(argv, **kw):
+            calls.append(kw['env']['PATH'])
+            if '/c/Users/u/AppData/Local/Microsoft/WinGet/Links' not in kw['env']['PATH']:
+                raise FileNotFoundError(argv[0])
+            return subprocess.CompletedProcess(argv, 0)
+        fresh = '/usr/bin:/c/Users/u/AppData/Local/Microsoft/WinGet/Links'
+        with patch.dict(state.os.environ, {'PATH': '/usr/bin'}), \
+             patch.object(state.subprocess, 'run', side_effect=run), \
+             patch.object(state, 'windows_path', return_value=fresh):
+            self.assertEqual(state.quiet_probe(('mise', 'where', 'node')), 0)
+            self.assertEqual(state.os.environ['PATH'], fresh)   # later probes and steps see it too
+        self.assertEqual(len(calls), 2)
+        with patch.dict(state.os.environ, {'PATH': '/usr/bin'}), \
+             patch.object(state.subprocess, 'run', side_effect=FileNotFoundError('nope')), \
+             patch.object(state, 'windows_path', return_value=None):   # Linux: nothing to re-read
+            self.assertEqual(state.quiet_probe(('nope',)), 127)
+
     def test_missing_repo_and_invalid_task_stop_before_spawning(self):
         data = state.new_state(self.root / 'unmounted', 'desktop', [])
         calls = []

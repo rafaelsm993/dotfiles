@@ -13,6 +13,7 @@ from pathlib import Path
 import tempfile
 from dataclasses import dataclass
 import hashlib
+import shutil
 import subprocess
 from typing import Callable
 import sys
@@ -193,16 +194,46 @@ def terminal_backend(argv):
     return subprocess.run(list(argv), check=False).returncode
 
 
+def windows_path():
+    """Windows (MSYS2) only: this PATH plus the Machine+User entries winget added since start.
+
+    MSYS2 copies PATH once at start, so a tool winget installed during this run is otherwise
+    missing (run.fish's _windows_refresh_path does the same for each fish step). None elsewhere.
+    """
+    if not sys.platform.startswith(('msys', 'cygwin')):
+        return None
+    try:
+        shell = shutil.which('powershell.exe') or '/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+        win = subprocess.run([shell, '-NoProfile', '-Command',
+                              "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + "
+                              "[Environment]::GetEnvironmentVariable('Path','User')"],
+                             capture_output=True, text=True, timeout=15, check=False).stdout
+        dirs = [d for d in os.environ.get('PATH', '').split(':') if d]
+        for entry in filter(None, (e.strip() for e in win.split(';'))):
+            posix = subprocess.run([shutil.which('cygpath') or '/usr/bin/cygpath', '-u', '--', entry], capture_output=True, text=True,
+                                   timeout=5, check=False).stdout.strip()
+            if posix and posix not in dirs:
+                dirs.append(posix)
+        return ':'.join(dirs)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
 def quiet_probe(argv, *, timeout=15):
     """Bounded no-prompt probe; discard all output rather than retaining logs."""
-    try:
-        return subprocess.run(list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=timeout, check=False,
-                              env=dict(os.environ, GIT_TERMINAL_PROMPT='0')).returncode
-    except subprocess.TimeoutExpired:
-        return 124
-    except OSError:
-        return 127
+    for attempt in (1, 2):
+        try:
+            return subprocess.run(list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=timeout, check=False,
+                                  env=dict(os.environ, GIT_TERMINAL_PROMPT='0')).returncode
+        except subprocess.TimeoutExpired:
+            return 124
+        except OSError:
+            # A command winget installed after this process started: re-read PATH once, retry.
+            fresh = windows_path() if attempt == 1 else None
+            if not fresh or fresh == os.environ.get('PATH'):
+                return 127
+            os.environ['PATH'] = fresh
 
 
 def sudo_auth(*, probe_backend=quiet_probe):
