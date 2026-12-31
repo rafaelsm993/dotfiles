@@ -202,7 +202,7 @@ class Terminal:
 
     def choose(self, prompt, options):
         lines = ''.join(f'{i}\t{option}\n' for i, option in enumerate(options))
-        out = subprocess.run(['fzf', *fzf_args(prompt)], input=lines, capture_output=True, text=True)
+        out = subprocess.run(['fzf', *fzf_args(prompt)], input=lines, capture_output=True, encoding='utf-8')
         return int(out.stdout.split('\t', 1)[0]) if out.returncode == 0 and out.stdout else None
 
     def ask(self, prompt, default=''):

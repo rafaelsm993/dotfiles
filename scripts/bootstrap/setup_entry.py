@@ -313,6 +313,11 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
 
 def execute_saved(repo, journal, data, *, task_builder=None, backend=None, before_guided=None):
     """Hold journal.locked() while calling. Validate selections before any phase."""
+    # Required rows added to the repo after this selection was saved (a new winget package) join it:
+    # nobody could have unticked them, and without them --resume stops at "required: <id>".
+    saved = set(data['selection'])
+    data['selection'] = sorted(saved | {item['id'] for item in catalog(repo, data['profile'])
+                                        if item['required'] and item['id'] not in saved})
     payload = dict(schema=1, repo=str(Path(repo).resolve()), profile=data['profile'],
                    selected=data['selection'], screen_theme=data['screen_theme'],
                    cleanup_confirmed=data['cleanup_confirmed'])

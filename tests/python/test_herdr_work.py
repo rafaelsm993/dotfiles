@@ -119,6 +119,16 @@ class HerdrWork(unittest.TestCase):
             self.assertEqual(self.work.Terminal().ask('Branch', 'main'), 'main')
         self.assertIn('[main]', asked[0])
 
+    def test_picker_talks_utf8_to_fzf_on_every_os(self):
+        # Windows Python defaults pipes to the ANSI code page: "Other folder…" reached fzf as "Other folder�".
+        seen = {}
+        def run(argv, **kwargs):
+            seen.update(kwargs)
+            return subprocess.CompletedProcess(argv, 1, '', '')
+        with unittest.mock.patch.object(self.work.subprocess, 'run', run):
+            self.work.Terminal().choose('T', ['Other folder…'])
+        self.assertEqual(seen.get('encoding'), 'utf-8')
+
     def test_picker_shell_on_windows_is_msys2_sh(self):
         # Native fzf runs --with-shell through CreateProcess: use MSYS2's sh by its full path.
         with unittest.mock.patch.object(self.work.os, 'name', 'nt'):
