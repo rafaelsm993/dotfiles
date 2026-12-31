@@ -35,6 +35,12 @@ def interactive_setup(repo, profile, *, resume=False, wizard=run_wizard, executo
     journal = Journal()
     with journal.locked():
         saved = journal.load(repo)
+        if saved is not None:
+            # Required rows added to the repo after this selection was saved (a new winget package) join it:
+            # nobody could have unticked them, and without them --resume stops at "required: <id>".
+            have = set(saved['selection'])
+            saved['selection'] = sorted(have | {item['id'] for item in catalog(repo, saved['profile'])
+                                                if item['required']})
         if resume and saved is None:
             raise StateError('No saved setup; run ./bootstrap.sh to choose your installation.')
         if resume:
@@ -313,11 +319,6 @@ def run_saved(repo, journal, saved, *, executor=None, failure=failure_action, ch
 
 def execute_saved(repo, journal, data, *, task_builder=None, backend=None, before_guided=None):
     """Hold journal.locked() while calling. Validate selections before any phase."""
-    # Required rows added to the repo after this selection was saved (a new winget package) join it:
-    # nobody could have unticked them, and without them --resume stops at "required: <id>".
-    saved = set(data['selection'])
-    data['selection'] = sorted(saved | {item['id'] for item in catalog(repo, data['profile'])
-                                        if item['required'] and item['id'] not in saved})
     payload = dict(schema=1, repo=str(Path(repo).resolve()), profile=data['profile'],
                    selected=data['selection'], screen_theme=data['screen_theme'],
                    cleanup_confirmed=data['cleanup_confirmed'])

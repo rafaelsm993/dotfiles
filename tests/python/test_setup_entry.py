@@ -42,21 +42,21 @@ class Entry(unittest.TestCase):
         # Fresh VM, 2026-12-30: Python.Python.3.13 joined winget-dev.txt (required) after the wizard ran,
         # and --resume died with "required: package:winget:Python.Python.3.13" before any step.
         entry = importlib.import_module('setup_entry')
+        new = 'package:winget:Python.Python.3.13'
         with tempfile.TemporaryDirectory() as directory:
-            journal = Journal(Path(directory) / 'state')
-            full = setup.resolve(setup.catalog(ROOT, 'windows'), {})['selected']
-            new = 'package:winget:Python.Python.3.13'
-            data = new_state(ROOT, 'windows', [i for i in full if i != new])
-            seen = []
-
-            def tasks(repo, saved, selection_file):
-                seen.append(setup.export_selection(repo, saved['profile'], selection_file))
-                return []
-
-            with journal.locked():
-                self.assertEqual(entry.execute_saved(ROOT, journal, data, task_builder=tasks, backend=lambda argv: 0), 0)
-            self.assertIn('ID\t' + new, seen[0])
-            self.assertIn(new, journal.load(ROOT)['selection'])
+            with patch.dict(os.environ, {'XDG_STATE_HOME': directory}):
+                journal = Journal()
+                full = setup.resolve(setup.catalog(ROOT, 'windows'), {})['selected']
+                with journal.locked():
+                    journal.save(new_state(ROOT, 'windows', [i for i in full if i != new]))
+                ran = []
+                def execute(repo, locked, saved):
+                    ran.append(saved['selection'])
+                    return 0
+                self.assertEqual(entry.interactive_setup(ROOT, 'desktop', resume=True,
+                                                        wizard=lambda model: model.decision('start'),
+                                                        executor=execute), 0)
+                self.assertIn(new, ran[0])
 
     def test_save_only_records_choices_without_running_backend(self):
         entry = importlib.import_module('setup_entry')
