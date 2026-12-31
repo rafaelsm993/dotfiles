@@ -152,10 +152,17 @@ def _clone(cmd, root, name):
     folder = root / name.split('/')[1]
     if (folder / '.git').is_dir():
         print(f'  ok {name} already at {folder}')
-        return folder
-    print(f'==> cloning {name}')
-    if cmd(['git', 'clone', f'git@github.com:{name}.git', str(folder)]).returncode != 0:
-        return None
+    else:
+        print(f'==> cloning {name}')
+        if cmd(['git', 'clone', f'git@github.com:{name}.git', str(folder)]).returncode != 0:
+            return None
+    # A lockfile pins the dependencies (tramontina-sf: Jest, mocks' runtime, lint): install them exactly,
+    # once. node_modules present = done, also when it is a worktree link to the main clone.
+    if (folder / 'package-lock.json').is_file() and not (folder / 'node_modules').exists():
+        print(f'==> npm ci in {folder}')
+        if cmd(['npm', 'ci'], cwd=str(folder)).returncode != 0:
+            print(f'  npm ci failed in {folder}: run it there by hand, then ./bootstrap.sh --resume')
+            return None
     return folder
 
 

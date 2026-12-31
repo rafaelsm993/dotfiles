@@ -9,6 +9,10 @@ bind -M insert ctrl-f accept-autosuggestion
 bind -M insert ctrl-a beginning-of-line
 bind -M insert ctrl-e end-of-line
 
+# MSYS2 (Windows): one TEMP/TMP pair for native programs. Here, not in conf.d: MSYS2's
+# /etc/fish/config.fish runs after conf.d and would add the duplicates back.
+__dotfiles_msys_temp
+
 # CachyOS-specific config (skip on other distros)
 if test -f /usr/share/cachyos-fish-config/cachyos-config.fish
     source /usr/share/cachyos-fish-config/cachyos-config.fish

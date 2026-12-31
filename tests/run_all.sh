@@ -21,6 +21,7 @@ fish tests/run.fish
 fish --no-config tests/fish/test_fastfetch.fish | grep -q DOTFILES_FASTFETCH_OK
 fish --no-config tests/fish/test_desktop_prune.fish | grep -q DOTFILES_DESKTOP_PRUNE_OK
 fish --no-config tests/fish/test_login.fish | grep -q DOTFILES_LOGIN_OK
+fish --no-config tests/fish/test_msys_temp.fish | grep -q DOTFILES_MSYS_TEMP_OK
 fish --no-config -i tests/fish/test_herdr_branch.fish | grep -q DOTFILES_HERDR_BRANCH_OK
 fish --no-config -i tests/fish/test_hermes_live.fish | grep -q DOTFILES_HERMES_LIVE_OK
 fish --no-config tests/fish/test_hermes_live.fish | grep -q DOTFILES_HERMES_LIVE_OK

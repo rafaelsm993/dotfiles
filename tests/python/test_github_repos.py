@@ -29,13 +29,15 @@ LISTING = [
 class Cmd:
     """Fake ssh/git/gh. GitHub accepts the key unless key_ok=False; `signed_in` flips on gh auth login."""
 
-    def __init__(self, signed_in=False, login_works=True, key_ok=True, missing=()):
+    def __init__(self, signed_in=False, login_works=True, key_ok=True, missing=(), npm=()):
         self.signed_in, self.login_works, self.key_ok, self.calls = signed_in, login_works, key_ok, []
         self.missing = set(missing)
+        self.npm, self.cwds = set(npm), []
 
     def __call__(self, argv, **kwargs):
         argv = list(argv)
         self.calls.append(argv)
+        self.cwds.append(kwargs.get('cwd'))
         out, err, code = '', '', 0
         if argv[0] == 'ssh':
             code = 1  # ssh -T always exits 1 on GitHub
@@ -47,6 +49,8 @@ class Cmd:
                 code = 128
             else:
                 Path(argv[3], '.git').mkdir(parents=True)
+                if name in self.npm:
+                    Path(argv[3], 'package-lock.json').write_text('{}')
         elif argv[:3] == ['gh', 'auth', 'status']:
             code = 0 if self.signed_in else 1
         elif argv[:3] == ['gh', 'auth', 'login']:
@@ -165,6 +169,23 @@ class Flow(unittest.TestCase):
     def test_closing_the_menu_decides_nothing(self):
         self.assertEqual(self.run_flow(Cmd(), menus=('save',)), 130)
         self.assertFalse(github_repos.decided(self.state))
+
+    def test_a_cloned_npm_project_gets_its_dependencies(self):
+        # tramontina-sf's LWC tests need node_modules; a lockfile means `npm ci` reproduces it exactly.
+        self.remember.write_text('me/work\nme/journal\n')
+        cmd = Cmd(npm=('me/work',))
+        self.assertEqual(self.run_flow(cmd), 0)
+        installs = [(c, d) for c, d in zip(cmd.calls, cmd.cwds) if c[:2] == ['npm', 'ci']]
+        self.assertEqual(installs, [(['npm', 'ci'], str(self.root / 'work'))])   # journal has no lockfile
+
+    def test_an_npm_project_with_node_modules_is_left_alone(self):
+        (self.root / 'work/.git').mkdir(parents=True)
+        (self.root / 'work/package-lock.json').write_text('{}')
+        (self.root / 'work/node_modules').mkdir()
+        self.remember.write_text('me/work\n')
+        cmd = Cmd()
+        self.assertEqual(self.run_flow(cmd), 0)
+        self.assertNotIn(['npm', 'ci'], cmd.calls)
 
     def test_existing_clone_is_kept(self):
         (self.root / 'journal/.git').mkdir(parents=True)
