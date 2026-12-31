@@ -226,6 +226,16 @@ class Lists(unittest.TestCase):
         self.assertNotIn('Get-AuthenticodeSignature $spice', logon)
         self.assertLess(logon.index('redhat-drivers.cer'), logon.index("Start-Process $spice"))
 
+    def test_native_npm_modules_find_a_windows_python(self):
+        # node-gyp only accepts a native Windows Python (MSYS2's doesn't count): without one the sf
+        # plugin @ind-rcg/modeler-sfdx-cli-plugin failed "Could not find any Python" (fresh VM, 2026-12-30).
+        ids = [l.strip() for l in (ROOT / 'scripts/winget-dev.txt').read_text().splitlines()
+               if l.strip() and not l.startswith('#')]
+        self.assertIn('Python.Python.3.13', ids)
+        self.assertLess(ids.index('Python.Python.3.13'), ids.index('jdx.mise'))   # before sf plugins
+        self.assertIn('case Python.Python.3.13; echo py',
+                      (ROOT / 'scripts/bootstrap/phases/windows.fish').read_text())
+
     def test_a_click_in_the_first_logon_window_does_not_pause_it(self):
         # QuickEdit: one click in the console selects text and freezes the script until Esc
         # (fresh VM, 2026-12-28: the winget step sat paused). Off before any long step.

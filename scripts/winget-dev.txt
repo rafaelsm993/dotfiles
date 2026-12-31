@@ -17,6 +17,9 @@ MSYS2.MSYS2
 Herdr.Herdr
 # Icons in nvim, yazi and the prompt inside Windows Terminal / WezTerm
 DEVCOM.JetBrainsMonoNerdFont
+# Windows Python for node-gyp: npm packages with native code (sf plugin @ind-rcg/modeler) build with it;
+# MSYS2's python doesn't count for native Windows builds
+Python.Python.3.13
 # mise: node, java, sf CLI, Claude Code, Copilot (config/shell/mise)
 jdx.mise
 # Tauri (desktop): Rust, the MSVC C++ build tools (options in windows.fish _winget_override), WebView2

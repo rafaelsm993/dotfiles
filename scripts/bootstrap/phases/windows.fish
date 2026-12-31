@@ -62,6 +62,7 @@ function _winget_command --argument-names id
         case Fastfetch-cli.Fastfetch; echo fastfetch
         case Herdr.Herdr; echo herdr
         case jdx.mise; echo mise
+        case Python.Python.3.13; echo py
         case Rustlang.Rustup; echo rustup
     end
 end
