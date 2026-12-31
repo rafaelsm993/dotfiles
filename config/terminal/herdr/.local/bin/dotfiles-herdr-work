@@ -179,11 +179,16 @@ class Herdr:
 NORMAL_KEYS = 'j,k,g,G,l,h,q,/'
 
 
+def picker_shell():
+    """sh for fzf's transform actions; on native Windows MSYS2's, by full path (no PATH lookup needed)."""
+    return 'C:/msys64/usr/bin/sh.exe' if os.name == 'nt' else 'sh'
+
+
 def fzf_args(prompt):
     """Vim-style list: opens in normal mode (j/k move, letters don't filter); / filters, Esc goes back."""
     return [
         '--reverse', '--no-sort', '--height=100%', '--delimiter=\t', '--with-nth=2..', '--no-input',
-        f'--prompt={prompt} / ', '--with-shell=sh -c',
+        f'--prompt={prompt} / ', f'--with-shell={picker_shell()} -c',
         f'--header={prompt}   j/k move · g/G top/bottom · l or Enter choose · / filter · q or Esc cancel',
         '--bind=j:down,k:up,g:first,G:last,l:accept,h:abort,q:abort,ctrl-d:half-page-down,ctrl-u:half-page-up',
         f'--bind=/:show-input+unbind({NORMAL_KEYS})',
@@ -201,15 +206,21 @@ class Terminal:
         return int(out.stdout.split('\t', 1)[0]) if out.returncode == 0 and out.stdout else None
 
     def ask(self, prompt, default=''):
-        import readline
-        readline.parse_and_bind('set editing-mode vi')  # starts in insert; Esc = normal mode (b/w/0/$/cw…)
-        readline.set_startup_hook(lambda: readline.insert_text(default))
         try:
-            return input(f'{prompt} (Enter ok · Esc vi-normal · Ctrl-C cancel): ').strip() or default
+            import readline
+        except ModuleNotFoundError:   # Windows Python: no line editing, the default is shown in brackets
+            readline = None
+        if readline:
+            readline.parse_and_bind('set editing-mode vi')  # starts in insert; Esc = normal mode (b/w/0/$/cw…)
+            readline.set_startup_hook(lambda: readline.insert_text(default))
+        hint = '(Enter ok · Esc vi-normal · Ctrl-C cancel)' if readline else f'[{default}] (Enter ok · Ctrl-C cancel)'
+        try:
+            return input(f'{prompt} {hint}: ').strip() or default
         except (EOFError, KeyboardInterrupt):
             return None
         finally:
-            readline.set_startup_hook()
+            if readline:
+                readline.set_startup_hook()
 
     spoken = False
 

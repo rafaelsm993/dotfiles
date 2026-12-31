@@ -7,7 +7,13 @@ function __herdr_branch_sync --on-event fish_prompt
     set -l now $PWD (command git rev-parse --abbrev-ref HEAD 2>/dev/null; or echo -)
     test "$now" = "$__herdr_branch_last"; and return
     set -g __herdr_branch_last $now
-    command -q dotfiles-herdr-work; or return
-    command dotfiles-herdr-work branch --pane $HERDR_PANE_ID >/dev/null 2>&1 &
+    set -l work (command -s dotfiles-herdr-work); or return
+    if string match -q 'MSYS_NT*' -- (uname -s)
+        # Native Windows Python: MSYS2's python3 would read herdr's C:\ paths as file names.
+        command -q py; or return
+        py -3 (cygpath -w $work) branch --pane $HERDR_PANE_ID >/dev/null 2>&1 &
+    else
+        command $work branch --pane $HERDR_PANE_ID >/dev/null 2>&1 &
+    end
     disown 2>/dev/null
 end

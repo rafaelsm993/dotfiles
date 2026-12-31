@@ -56,7 +56,7 @@ why = "Links this repo's configs (fish, WezTerm, nvim, yazi, fastfetch) to where
 backend = "windows"
 profiles = ["windows"]
 depends = ["winget"]
-inputs = ["scripts/links-windows.txt", "windows/developer-mode.ps1"]
+inputs = ["scripts/links-windows.txt", "windows/developer-mode.ps1", "windows/user-path.ps1", "windows/bin/dotfiles-herdr-work.cmd"]
 
 [[step]]
 id = "aur"
@@ -157,7 +157,7 @@ id = "herdr"
 title = "herdr"
 why = "Installs herdr, the terminal multiplexer for coding agents, and its plugins."
 backend = "shell"
-profiles = ["desktop", "wsl"]
+profiles = ["desktop", "wsl", "windows"]
 owner = "config:terminal/herdr"
 rerun = true
 depends = ["stow", "npm"]

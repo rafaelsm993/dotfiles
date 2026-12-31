@@ -102,7 +102,7 @@ class WorktreeSetup(unittest.TestCase):
     def test_manifest_hooks_creation_and_offers_a_manual_action(self):
         manifest = tomllib.loads((PLUGIN / 'herdr-plugin.toml').read_text())
         self.assertEqual(manifest['id'], 'dotfiles.worktree-setup')
-        setup_hooks = [e['on'] for e in manifest['events'] if e['command'] == ['python3', 'setup.py']]
+        setup_hooks = [e['on'] for e in manifest['events'] if e['command'] == ['python3', 'setup.py'] and e['platforms'] == ['linux']]
         self.assertEqual(setup_hooks, ['worktree.created'])
         self.assertEqual(manifest['actions'][0]['id'], 'setup')
 

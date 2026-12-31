@@ -176,6 +176,29 @@ class Lists(unittest.TestCase):
         # Windows runs key commands through cmd.exe /d /c, which has no `exec`.
         self.assertFalse([c for c in commands if c.startswith('exec ')], commands)
 
+
+    def test_user_path_gets_msys2_and_local_bin_at_the_end(self):
+        # herdr reads the Linux config as is: bare `fish` and `dotfiles-herdr-work` must resolve from
+        # CreateProcessW and cmd.exe (fresh VM, 2026-12-30: "CreateProcessW fish … cannot find the file").
+        ps = (WIN / 'user-path.ps1').read_text()
+        self.assertIn(r"'C:\msys64\usr\bin'", ps)
+        self.assertIn(r"Join-Path $env:USERPROFILE '.local\bin'", ps)
+        self.assertIn("'DoNotExpandEnvironmentNames'", ps)     # keeps %USERPROFILE%-style entries as they are
+        self.assertIn('-Type ExpandString', ps)
+        self.assertIn('($parts + $missing)', ps)                # appended: Windows' own tools keep priority
+        self.assertIn('SendMessageTimeout', ps)                 # new windows see the PATH without a sign-out
+
+    def test_wizard_runs_from_cmd_like_on_linux(self):
+        cmd = (WIN / 'bin/dotfiles-herdr-work.cmd').read_bytes().decode()
+        self.assertEqual(cmd, '@py -3 "%USERPROFILE%\\Projects\\dotfiles\\config\\terminal\\herdr\\.local\\bin\\dotfiles-herdr-work" %*\r\n')
+        rows = {}
+        for line in (ROOT / 'scripts/links-windows.txt').read_text().splitlines():
+            if line.strip() and not line.startswith('#'):
+                src, dst = (part.strip() for part in line.split('|', 1))
+                rows[src] = dst
+        self.assertEqual(rows['windows/bin/dotfiles-herdr-work.cmd'], '%USERPROFILE%/.local/bin/dotfiles-herdr-work.cmd')
+        self.assertEqual(rows['config/terminal/herdr/.local/bin/dotfiles-herdr-work'],
+                         '%USERPROFILE%/.local/bin/dotfiles-herdr-work')   # fish's branch hook finds it there
     def test_windows_gets_developer_mode_for_config_symlinks(self):
         # MSYS=winsymlinks:nativestrict needs it: without it a normal (non-elevated) user cannot ln -s.
         marker = 'AllowDevelopmentWithoutDevLicense'

@@ -95,6 +95,25 @@ function test_herdr_phase_links_the_worktree_setup_plugin
     assert_contains "herdr plugin link $REPO_ROOT/apps/herdr-worktree-setup" $out
 end
 
+function test_herdr_phase_on_windows_links_the_plugin_and_never_runs_the_linux_installer
+    set -l out (env USERPROFILE=/c/Users/u LOCALAPPDATA=/c/Users/u/AppData/Local APPDATA=/c/Users/u/AppData/Roaming \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only herdr 2>&1)
+    assert_contains 'Phase: herdr' $out; or return 1
+    assert_contains "herdr plugin link $REPO_ROOT/apps/herdr-worktree-setup" $out; or return 1
+    string match -q '*install.sh*' -- $out; and begin; echo '    ran the Linux installer'; return 1; end
+    true
+end
+
+function test_herdr_phase_on_windows_wants_winget_when_herdr_is_missing
+    # No curl|sh on Windows: herdr comes from winget (Herdr.Herdr in scripts/winget-dev.txt).
+    # The host's herdr lives in ~/.local/bin, so PATH=/usr/bin:/bin hides it.
+    set -l out (env PATH=/usr/bin:/bin USERPROFILE=/c/Users/u LOCALAPPDATA=/c/Users/u/AppData/Local APPDATA=/c/Users/u/AppData/Roaming \
+        fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only herdr 2>&1)
+    assert_contains 'Herdr.Herdr' $out; or return 1
+    string match -q '*install.sh*' -- $out; and begin; echo '    ran the Linux installer'; return 1; end
+    true
+end
+
 function test_obsidian_flatpak_reaches_the_ssh_agent
     # Git in the Obsidian sandbox must use the agent however Obsidian is launched.
     set -l out (_boot --dry-run --profile desktop --only flatpak)
@@ -447,6 +466,8 @@ function test_links_phase_links_configs_where_windows_apps_read_them
     set -l out (env USERPROFILE=/c/Users/u LOCALAPPDATA=/c/Users/u/AppData/Local APPDATA=/c/Users/u/AppData/Roaming \
         fish $REPO_ROOT/bootstrap.fish --dry-run --profile windows --only links 2>&1)
     assert_contains 'developer-mode.ps1' $out; or return 1
+    assert_contains 'user-path.ps1' $out; or return 1
+    assert_contains "ln -sfn $REPO_ROOT/windows/bin/dotfiles-herdr-work.cmd /c/Users/u/.local/bin/dotfiles-herdr-work.cmd" $out; or return 1
     assert_contains "ln -sfn $REPO_ROOT/config/editor/nvim/.config/nvim /c/Users/u/AppData/Local/nvim" $out; or return 1
     assert_contains "ln -sfn $REPO_ROOT/config/shell/fish/.config/fish /c/Users/u/.config/fish" $out; or return 1
     assert_contains "ln -sfn $REPO_ROOT/config/shell/ssh/.ssh/config /c/Users/u/.ssh/config" $out; or return 1

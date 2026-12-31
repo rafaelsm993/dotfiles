@@ -15,12 +15,15 @@ function phase_herdr
 
     if have herdr; and test $DOTFILES_FORCE -eq 0
         log_skip "already installed ("(herdr --version 2>/dev/null)")"
+    else if test "$PROFILE" = windows
+        log_error "herdr missing: install Herdr.Herdr with winget (scripts/winget-dev.txt)"
+        return 1
     else
         run mkdir -p $HOME/.local/bin
         run sh -c 'curl -fsSL https://herdr.dev/install.sh | sh'
     end
 
-    if test $DOTFILES_DRY_RUN -eq 0; and not have herdr
+    if test $DOTFILES_DRY_RUN -eq 0; and not have herdr; and test "$PROFILE" != windows
         fish_add_path -g $HOME/.local/bin
     end
 
@@ -41,9 +44,12 @@ function phase_herdr
         log_warn "npx missing - skipped herdr agent skill (run the mise phase first)"
     end
 
-    # New worktrees get their untracked tooling (apps/herdr-worktree-setup/rules.toml).
+    # New worktrees get their untracked tooling (apps/herdr-worktree-setup/rules.toml); the plugin also keeps
+    # the Spaces sidebar branch current. Windows stores a Windows path as plugin_root, so match the id there.
     set -l plugin $REPO_ROOT/apps/herdr-worktree-setup
-    if test $DOTFILES_DRY_RUN -eq 0; and herdr plugin list --json 2>/dev/null | string match -q -- "*\"plugin_root\":\"$plugin\"*"
+    set -l linked "*\"plugin_root\":\"$plugin\"*"
+    test "$PROFILE" = windows; and set linked '*"plugin_id":"dotfiles.worktree-setup"*'
+    if test $DOTFILES_DRY_RUN -eq 0; and herdr plugin list --json 2>/dev/null | string match -q -- $linked
         log_skip "herdr worktree-setup plugin already linked"
     else
         run herdr plugin link $plugin

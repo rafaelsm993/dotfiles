@@ -14,8 +14,10 @@ name = "terminal"                                 # follow the WezTerm palette
 panel_bg = "reset"                                # inherit window opacity
 
 [terminal]
-# Panes start in fish, matching the login shell.
+# Panes start in fish, as a login shell like the Windows Terminal profile (fish.exe -l): on Windows that
+# runs MSYS2's profile, which puts its own tools first. Resolved through PATH (windows/user-path.ps1).
 default_shell = "fish"
+shell_mode = "login"
 # Inherit the cwd of the pane/workspace a new pane is created from.
 new_cwd = "follow"
 

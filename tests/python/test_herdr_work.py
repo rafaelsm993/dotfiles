@@ -11,6 +11,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'config/terminal/herdr/.local/bin/dotfiles-herdr-work'
@@ -103,6 +104,26 @@ class HerdrWork(unittest.TestCase):
         self.cgapp = self.tmp / 'tramontina-cgapp'
         self.cgapp.mkdir()
 
+
+    def test_text_prompt_works_without_readline(self):
+        # Windows Python has no readline: the wizard still asks, showing the default in brackets.
+        import builtins
+        real_import = builtins.__import__
+        def no_readline(name, *a, **k):
+            if name == 'readline':
+                raise ModuleNotFoundError(name)
+            return real_import(name, *a, **k)
+        asked = []
+        with unittest.mock.patch('builtins.__import__', no_readline), \
+             unittest.mock.patch('builtins.input', lambda p: asked.append(p) or ''):
+            self.assertEqual(self.work.Terminal().ask('Branch', 'main'), 'main')
+        self.assertIn('[main]', asked[0])
+
+    def test_picker_shell_on_windows_is_msys2_sh(self):
+        # Native fzf runs --with-shell through CreateProcess: use MSYS2's sh by its full path.
+        with unittest.mock.patch.object(self.work.os, 'name', 'nt'):
+            self.assertIn('--with-shell=C:/msys64/usr/bin/sh.exe -c', self.work.fzf_args('T'))
+        self.assertIn('--with-shell=sh -c', self.work.fzf_args('T'))
     def run_tab(self, ui, herdr, cwd=None):
         return self.work.Wizard(herdr, ui).new_tab('w5', Path(cwd or self.repo))
 
@@ -327,12 +348,32 @@ class SidebarBranch(unittest.TestCase):
         self.assertEqual(args[5], '--seq')
         self.assertEqual(args[7:], ['--token', 'branch=tickets/OSF-2274', '--clear-token', 'sync'])
 
+    def test_plugin_has_a_windows_twin_of_every_linux_command(self):
+        # Windows has no python3 (only the Store stub): the same scripts run with the py launcher.
+        manifest = tomllib.loads((ROOT / 'apps/herdr-worktree-setup/herdr-plugin.toml').read_text())
+        self.assertEqual(manifest['platforms'], ['linux', 'windows'])
+        for table in ('events', 'startup', 'actions'):
+            linux = [i for i in manifest[table] if i['platforms'] == ['linux']]
+            windows = [i for i in manifest[table] if i['platforms'] == ['windows']]
+            self.assertEqual(len(linux) + len(windows), len(manifest[table]), table)   # every item says its OS
+            self.assertEqual([i['command'][0] for i in linux], ['python3'] * len(linux), table)
+            self.assertEqual([['py', '-3', *i['command'][1:]] for i in linux], [i['command'] for i in windows], table)
+            self.assertEqual([i.get('on') for i in linux], [i.get('on') for i in windows], table)
+        actions = {a['id']: a for a in manifest['actions']}
+        self.assertEqual(actions['setup-windows']['title'], actions['setup']['title'])
+
+    def test_fish_hook_runs_the_wizard_with_windows_python_on_msys2(self):
+        hook = (ROOT / 'config/shell/fish/.config/fish/conf.d/herdr-branch.fish').read_text()
+        self.assertIn("string match -q 'MSYS_NT*' -- (uname -s)", hook)
+        self.assertIn('py -3 (cygpath -w $work) branch --pane $HERDR_PANE_ID', hook)
+        self.assertIn('command $work branch --pane $HERDR_PANE_ID', hook)
+
     def test_plugin_listens_to_focus_and_startup(self):
         manifest = tomllib.loads((ROOT / 'apps/herdr-worktree-setup/herdr-plugin.toml').read_text())
-        hooks = {e['on']: e['command'] for e in manifest['events']}
+        hooks = {e['on']: e['command'] for e in manifest['events'] if e['platforms'] == ['linux']}
         for event in ('tab.focused', 'pane.focused', 'workspace.created', 'tab.closed'):
             self.assertEqual(hooks[event][-1], 'branch', event)
-        self.assertEqual(manifest['startup'][0]['command'][-1], 'branch')
+        self.assertEqual([s for s in manifest['startup'] if s['platforms'] == ['linux']][0]['command'][-1], 'branch')
         script = (ROOT / 'apps/herdr-worktree-setup' / hooks['tab.focused'][1]).resolve()
         self.assertEqual(script, SCRIPT.resolve(), 'runs the repo copy, independent of PATH/stow')
 
@@ -351,6 +392,12 @@ class HerdrKeys(unittest.TestCase):
         self.assertEqual(config['keys']['new_tab'], 'prefix+alt+t', 'plain new tab stays reachable')
         self.assertEqual(config['keys']['new_workspace'], 'prefix+alt+n')
         self.assertTrue(os.access(SCRIPT, os.X_OK))
+
+    def test_panes_start_a_login_fish_on_every_os(self):
+        # Windows: a non-login fish keeps System32 first (sort, find); a login fish runs MSYS2's profile,
+        # which puts /usr/bin first, like the WT profile `fish.exe -l` (measured in the VM, 2026-12-30).
+        terminal = tomllib.loads(HERDR_TOML.read_text())['terminal']
+        self.assertEqual((terminal['default_shell'], terminal['shell_mode']), ('fish', 'login'))
 
     def test_alt_j_k_cycle_workspaces(self):
         keys = tomllib.loads(HERDR_TOML.read_text())['keys']

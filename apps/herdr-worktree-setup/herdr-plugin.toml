@@ -1,37 +1,82 @@
 id = "dotfiles.worktree-setup"
 name = "Worktree setup (dotfiles)"
-version = "0.2.0"
+version = "0.3.0"
 min_herdr_version = "0.9.0"
 description = "Prepare new worktrees (rules.toml) and show the active tab's branch in the Spaces sidebar"
-platforms = ["linux"]
+platforms = ["linux", "windows"]
+# Every command twice: python3 on Linux, the py launcher on Windows (python3 there is the Store stub).
+# tests/python/test_herdr_work.py keeps the twins identical.
 
 [[events]]
 on = "worktree.created"
+platforms = ["linux"]
 command = ["python3", "setup.py"]
+
+[[events]]
+on = "worktree.created"
+platforms = ["windows"]
+command = ["py", "-3", "setup.py"]
 
 # Spaces sidebar $branch/$sync = the ACTIVE tab's checkout (herdr's built-in
 # `branch` follows the workspace root only). The fish prompt hook covers git switch.
 [[startup]]
+platforms = ["linux"]
+command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[startup]]
+platforms = ["windows"]
+command = ["py", "-3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "tab.focused"
+platforms = ["linux"]
 command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
 
 [[events]]
 on = "tab.focused"
+platforms = ["windows"]
+command = ["py", "-3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "pane.focused"
+platforms = ["linux"]
 command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
 
 [[events]]
 on = "pane.focused"
+platforms = ["windows"]
+command = ["py", "-3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "tab.closed"
+platforms = ["linux"]
 command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
 
 [[events]]
 on = "tab.closed"
+platforms = ["windows"]
+command = ["py", "-3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+
+[[events]]
+on = "workspace.created"
+platforms = ["linux"]
 command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
 
 [[events]]
 on = "workspace.created"
-command = ["python3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
+platforms = ["windows"]
+command = ["py", "-3", "../../config/terminal/herdr/.local/bin/dotfiles-herdr-work", "branch"]
 
 [[actions]]
 id = "setup"
 title = "Set up worktree (copy untracked tooling)"
 contexts = ["workspace"]
+platforms = ["linux"]
 command = ["python3", "setup.py"]
+
+[[actions]]
+id = "setup-windows"
+title = "Set up worktree (copy untracked tooling)"
+contexts = ["workspace"]
+platforms = ["windows"]
+command = ["py", "-3", "setup.py"]

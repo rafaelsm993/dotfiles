@@ -15,7 +15,7 @@ import registry  # noqa: E402
 DESKTOP = ('packages aur appsdrive flatpak appimage stow mise npm sfplugins omp herdr rust services vmguest '
            'desktop obs vivaldi prune login loginactivate shell projects git repos hermes verify').split()
 WSL = 'packages wslconf stow mise npm sfplugins omp herdr shell git repos verify'.split()
-WINDOWS = 'winget links mise npm sfplugins rust projects git repos hermes verify'.split()
+WINDOWS = 'winget links mise npm sfplugins herdr rust projects git repos hermes verify'.split()
 OPT_IN = {'projects', 'repos', 'hermes', 'loginactivate', 'vmguest'}
 RERUN = {'appsdrive', 'services', 'desktop', 'herdr', 'git', 'hermes'}
 DEPENDENCIES = dict(links=('winget',), aur=('packages',), appsdrive=('packages',),

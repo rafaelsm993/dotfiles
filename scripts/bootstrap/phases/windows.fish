@@ -128,6 +128,9 @@ function phase_links
     log_info "Phase: dotfiles links (Windows)"
     # Symlinks need Developer Mode for a normal user; the script asks for elevation only when it is off.
     run powershell.exe -NoProfile -ExecutionPolicy Bypass -File (_winpath_w $REPO_ROOT/windows/developer-mode.ps1); or return 1
+    # herdr runs the Linux config's bare "fish"/"dotfiles-herdr-work" through PATH (windows/user-path.ps1).
+    run powershell.exe -NoProfile -ExecutionPolicy Bypass -File (_winpath_w $REPO_ROOT/windows/user-path.ps1); or return 1
+    _windows_refresh_path
     windows_links; or return 1
     # Default profile "Fish (dotfiles)" and Ctrl+V left to nvim/herdr (windows/wt-settings.py).
     run /usr/bin/python3 -B $REPO_ROOT/windows/wt-settings.py (_winpath_u $LOCALAPPDATA)/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
