@@ -80,21 +80,23 @@ if (-not (Test-Path $kbmSettings)) {
     $s = @{ name = 'Keyboard Manager'; version = '1'; properties = @{ activeConfiguration = @{ value = 'default' } } }
     [System.IO.File]::WriteAllText($kbmSettings, ($s | ConvertTo-Json -Depth 8))
 }
-# Make sure the Keyboard Manager module is on, then (re)start PowerToys so it loads the shortcuts.
-$ptSettings = Join-Path $env:LOCALAPPDATA 'Microsoft\PowerToys\settings.json'
-if (Test-Path $ptSettings) {
-    $pt = Get-Content $ptSettings -Raw | ConvertFrom-Json
-    if ($pt.enabled) {
-        $pt.enabled | Add-Member 'Keyboard Manager' $true -Force
-        [System.IO.File]::WriteAllText($ptSettings, ($pt | ConvertTo-Json -Depth 16))
-    }
-}
 $powertoys = First-Existing @("$env:LOCALAPPDATA\PowerToys\PowerToys.exe", "$env:ProgramFiles\PowerToys\PowerToys.exe")
 if ($powertoys) {
     # Shortcuts only work while PowerToys runs; a fresh install does not start it at sign-in by itself.
     New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'PowerToys' `
         -Value "`"$powertoys`"" -PropertyType String -Force | Out-Null
+    # A fresh PowerToys writes settings.json (Keyboard Manager OFF by default) only on its first start:
+    # start it, wait for the file, stop it, switch the module on, start it again with the shortcuts.
+    $ptSettings = Join-Path $env:LOCALAPPDATA 'Microsoft\PowerToys\settings.json'
+    if (-not (Get-Process PowerToys -ErrorAction SilentlyContinue)) { Start-Process $powertoys }
+    for ($i = 0; $i -lt 60 -and -not (Test-Path $ptSettings); $i++) { Start-Sleep -Milliseconds 500 }
     Get-Process PowerToys -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 1
+    $pt = Get-Content $ptSettings -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+    if (-not $pt) { $pt = [pscustomobject]@{} }
+    if (-not $pt.enabled) { $pt | Add-Member 'enabled' ([pscustomobject]@{}) -Force }
+    $pt.enabled | Add-Member 'Keyboard Manager' $true -Force
+    [System.IO.File]::WriteAllText($ptSettings, ($pt | ConvertTo-Json -Depth 16))
     Start-Process $powertoys
     Write-Host "Keybinds set: $($global.Count) PowerToys shortcuts."
 } else {

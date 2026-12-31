@@ -347,6 +347,18 @@ class Lists(unittest.TestCase):
         self.assertIn(r"'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'", keys)
         self.assertIn("'PowerToys'", keys)
 
+    def test_keyboard_manager_is_switched_on_even_on_a_fresh_powertoys(self):
+        # A fresh PowerToys has no settings.json until its first start, so "turn Keyboard Manager on"
+        # was skipped; PowerToys then wrote the module OFF (its default) and no shortcut worked
+        # (fresh VM, 2026-12-30). Start it first, wait for the file, then switch the module on.
+        keys = (WIN / 'keybinds.ps1').read_text()
+        first_start = keys.index('Start-Process $powertoys')
+        wait = keys.index('Test-Path $ptSettings', first_start)
+        enable = keys.index("Add-Member 'Keyboard Manager' $true", wait)
+        restart = keys.index('Start-Process $powertoys', enable)
+        self.assertLess(first_start, restart)
+        self.assertNotIn('if (Test-Path $ptSettings) {', keys)   # never skipped silently
+
     def test_wsl_install_runs_the_same_one_line_start_as_linux(self):
         url = re.search(r'https://raw\.githubusercontent\.com/\S+/get\.sh', (ROOT / 'get.sh').read_text()).group(0)
         self.assertIn(url, (WIN / 'install-wsl.ps1').read_text())
