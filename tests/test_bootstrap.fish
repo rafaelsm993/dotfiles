@@ -795,16 +795,17 @@ function test_winget_reboot_required_is_not_a_failure
     assert_contains 'rc=1' $out
 end
 
-function test_windows_wizard_runs_mise_and_rust_when_their_winget_rows_are_picked
+function test_windows_wizard_runs_mise_rust_and_herdr_when_their_winget_rows_are_picked
+    # Windows has no stow configs: herdr was gated on config:terminal/herdr and skipped in silence (VM, 2026-12-30).
     set -l out (fish --no-config -c "
         set -g REPO_ROOT $REPO_ROOT; set -g PROFILE windows
         source $REPO_ROOT/scripts/bootstrap/selection.fish
         set -g SELECTION_ACTIVE 1
-        set -g SELECTED_IDS package:winget:jdx.mise package:winget:Rustlang.Rustup
-        for p in mise rust; selected_phase \$p; and echo run-\$p; end
+        set -g SELECTED_IDS package:winget:jdx.mise package:winget:Rustlang.Rustup package:winget:Herdr.Herdr
+        for p in mise rust herdr; selected_phase \$p; and echo run-\$p; end
         set -g SELECTED_IDS
-        for p in mise rust; selected_phase \$p; and echo leaked-\$p; end" 2>&1)
-    assert_eq "run-mise run-rust" "$out"
+        for p in mise rust herdr; selected_phase \$p; and echo leaked-\$p; end" 2>&1)
+    assert_eq "run-mise run-rust run-herdr" "$out"
 end
 
 function test_android_sdk_is_found_on_linux_and_windows

@@ -182,6 +182,37 @@ class ModelTests(unittest.TestCase):
         with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen(['q']), *args)):
             self.assertEqual(ui.checkpoint_action('Mount FILES, then manually resume'), 'save')
 
+    def test_a_terminal_reply_is_not_an_esc_press(self):
+        # herdr pane on Windows, 2026-12-30: a cursor-position reply (ESC [ 12 ; 1 R) reached the guided menu,
+        # its ESC read as "save and exit", and the run stopped at "Interrupted" with ";1R" left on the prompt.
+        class Screen:
+            def __init__(self, bursts):
+                self.bursts, self.waiting = [list(b) for b in bursts], False
+            def keypad(self, value):
+                pass
+            def getmaxyx(self):
+                return (24, 80)
+            def erase(self):
+                pass
+            def addnstr(self, *args):
+                pass
+            def refresh(self):
+                pass
+            def timeout(self, ms):
+                self.waiting = ms >= 0
+            def get_wch(self):
+                # Bytes of one burst arrive together; a timed read past the burst finds nothing.
+                if self.bursts and not self.bursts[0]:
+                    self.bursts.pop(0)
+                    if self.waiting:
+                        raise ui.curses.error('no input')
+                return self.bursts[0].pop(0)
+        reply = ['\x1b', '[', '1', '2', ';', '1', 'R']
+        with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen([reply, ['\n']]), *args)):
+            self.assertEqual(ui.checkpoint_action('Next step'), 'continue')
+        with patch.object(ui.curses, 'wrapper', side_effect=lambda fn, *args: fn(Screen([['\x1b']]), *args)):
+            self.assertEqual(ui.checkpoint_action('Next step'), 'save')    # a real Esc still saves
+
     def test_failure_screen_shows_the_last_log_lines_above_the_menu(self):
         drawn = []
 

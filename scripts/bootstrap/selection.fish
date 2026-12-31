@@ -49,6 +49,7 @@ function selected_phase --argument-names phase
         case omp
             selected_item config:shell/fish
         case herdr
+            test "$PROFILE" = windows; and selected_item package:winget:Herdr.Herdr; and return 0
             selected_item config:terminal/herdr
         case rust
             test "$PROFILE" = windows; and selected_item package:winget:Rustlang.Rustup; and return 0

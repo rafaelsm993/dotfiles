@@ -447,6 +447,27 @@ def render(screen, model):
     screen.refresh()
 
 
+def read_key(screen):
+    """One key press. ESC followed at once by more bytes is a terminal reply (cursor position
+    ESC[12;1R, focus ESC[I) or an unknown key sequence: swallowed whole, returns None."""
+    key = screen.get_wch()
+    if key != '\x1b':
+        return key
+    screen.timeout(30)
+    try:
+        screen.get_wch()
+    except curses.error:
+        return key        # nothing followed: a real Esc
+    else:
+        while True:
+            try:
+                screen.get_wch()
+            except curses.error:
+                return None
+    finally:
+        screen.timeout(-1)
+
+
 class UIUnavailable(ValueError):
     """Use explicit non-interactive selection or a supported terminal."""
 
@@ -466,10 +487,10 @@ def interact(screen, model):
     while True:
         render(screen, model)
         try:
-            pressed = screen.get_wch()
+            pressed = read_key(screen)
         except curses.error:
             continue
-        if pressed == curses.KEY_RESIZE:
+        if pressed is None or pressed == curses.KEY_RESIZE:
             continue
         decision = model.key(keys.get(pressed, pressed))
         if decision is not None:
@@ -497,7 +518,9 @@ def _action_menu(screen, title, options, body=()):
             except curses.error:
                 pass
         screen.refresh()
-        key = screen.get_wch()
+        key = read_key(screen)
+        if key is None:
+            continue
         names = {curses.KEY_DOWN: 'DOWN', curses.KEY_UP: 'UP', curses.KEY_ENTER: 'ENTER',
                  '\n': 'ENTER', '\r': 'ENTER', '\x1b': 'ESC'}
         cursor, choice = menu_key(names.get(key, key), cursor, len(options))
